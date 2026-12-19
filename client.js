@@ -35,12 +35,12 @@ function dashboard(){
  const recent=[...scopeRows('Work_Log',state.data.Work_Log)].sort((a,b)=>b.date.localeCompare(a.date)||b.slot-a.slot).slice(0,5);
  const rateRows=[...rr].sort((a,b)=>(a.pct??0)-(b.pct??0)).slice(0,5);
  return header('셋업 업무 현황','설비 진척률과 현장 작업을 한눈에 확인하세요.',down('Rate','primary','진척률 다운로드'),'SET-UP MANAGEMENT')+
- '<div class="stats">'+stat('등록 설비',number(rr.length)+'<small> 대</small>','<span class="good">'+complete+'대</span> 완료 · '+(rr.length-complete)+'대 미완료','equipment')+stat('전체 진척률',pct(done,total),number(done)+' / '+number(total)+' 작업 완료','chart')+stat('작업 일지',number(log)+'<small> 건</small>', '누적 작업 기록','book')+stat('미완료 문의',number(questions)+'<small> 건</small>','전체 '+number(q)+'건 중 '+number(q-questions)+'건 완료','message')+'</div>'+
+ '<div class="stats">'+stat('등록 설비',number(rr.length)+'<small> 대</small>','<span class="good">'+complete+'대</span> 완료 · '+(rr.length-complete)+'대 미완료','equipment')+stat('전체 진척률',pct(done,total),number(done)+' / '+number(total)+' 작업 완료','chart')+stat('작업 일지',number(log)+'<small> 건</small>', '누적 작업 기록','book')+stat('미완료 문의',number(questions)+'<small> 건</small>','전체 '+number(q)+'건 중 '+number(q-questions)+'건 완료','message')+'</div>'+issueDashboard()+
  '<div class="dashboard-grid"><section class="panel"><div class="panel-head"><div><h2>단계별 진척 현황</h2><p>전체 설비 기준 완료 작업 수</p></div><a class="text-link" href="#Rate">상세 보기</a></div><div class="phase-list">'+phases.map(x=>'<div class="phase"><div class="phase-label"><span>'+e(x.group)+'</span><span><small>'+number(x.done)+' / '+number(x.total)+'</small><b class="phase-pct">'+pct(x.done,x.total)+'</b></span></div>'+pbar(x.done,x.total)+'</div>').join('')+'</div></section>'+
  '<section class="panel"><div class="panel-head"><div><h2>전체 작업 달성률</h2><p>원본 Excel 집계 기준</p></div></div><div class="overview"><div class="ring" style="--pct:'+(total?Math.min(100,done/total*100):0)+'%"><div class="ring-label"><strong>'+pct(done,total)+'</strong>진척률</div></div><div class="overview-legend"><div class="legend-item"><span><i class="legend-dot"></i>완료</span><b>'+number(done)+'</b></div><div class="legend-item"><span><i class="legend-dot rest"></i>미완료</span><b>'+number(Math.max(0,total-done))+'</b></div><div class="legend-item"><span>전체</span><b>'+number(total)+'</b></div></div></div><div class="next-action"><strong>'+ (pending.length?e(pending[0].line+' · '+pending[0].model)+' 미완료 작업 확인':'진행 중인 작업이 없습니다.')+'</strong><span>'+(pending.length?e((pending[0].total-pending[0].done)+'개 작업이 남아 있습니다.'):'모든 등록 작업이 완료되었습니다.')+'</span> <a class="text-link" href="#Progress">진행 현황</a></div></section></div>'+
  '<h2 class="section-label">엑셀 서식 다운로드</h2><div class="download-strip">'+mini('Rate','셋업 진척률')+mini('Work_Log','작업 일지')+mini('Q_A','문의 / 답변')+'</div>'+
  '<section class="panel" style="margin-bottom:18px"><div class="panel-head"><div><h2>설비별 진행 현황</h2><p>진척률이 낮은 순서로 표시</p></div><a class="text-link" href="#Rate">전체 설비 보기</a></div>'+rateTable(rateRows,false)+'</section>'+
- '<section class="panel"><div class="panel-head"><div><h2>최근 작업 일지</h2><p>최근 현장 기록</p></div><a class="text-link" href="#Work_Log">전체 보기</a></div>'+recordTable('Work_Log',recent,false)+'</section>'+issueDashboard();
+ '<section class="panel"><div class="panel-head"><div><h2>최근 작업 일지</h2><p>최근 현장 기록</p></div><a class="text-link" href="#Work_Log">전체 보기</a></div>'+recordTable('Work_Log',recent,false)+'</section>';
 }
 function rateTable(rows,all=true){
  const headGroups=state.lists.progressGroups.map(x=>x[0]);
@@ -55,7 +55,7 @@ function recordTable(s,rows,actions=true){
  let cols=cfg[s].cols,edit=actions&&canEdit(s);if(['Equipment','Work_Log','Q_A'].includes(s))cols=[['_site','사업장'],...(s==='Q_A'?[['_line','라인']]:[]),...cols];
  if(!actions&&s==='Work_Log')cols=cols.filter(([k])=>['_site','date','line','model','content','created_by'].includes(k));
  let titleKey=s==='Equipment'?'model':s==='Work_List'?'task':s==='Work_Log'?'model':'question';
- const cell=(r,k)=>k==='status'?status(r[k]):e(recordValue(s,r,k));
+ const cell=(r,k)=>k==='status'?status(r[k]):e(recordValue(s,r,k))+(actions&&s==='Work_Log'&&k==='content'?issueWorkBadge(r.id):'');
  const buttons=r=>'<button class="action-btn" data-edit="'+e(r.id)+'">'+ico('edit')+' 수정</button> <button class="action-btn" data-delete="'+e(r.id)+'" aria-label="삭제">'+ico('trash')+'</button>';
  return rows.length?'<div class="table-wrap desktop-table"><table><thead><tr>'+cols.map(([k,label])=>'<th>'+e(label)+'</th>').join('')+(edit?'<th>관리</th>':'')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+cols.map(([k])=>'<td'+(['content','next','note','question','answer','task','created_by','updated_by','answer_by'].includes(k)?' class="wrap-cell"':'')+'>'+cell(r,k)+'</td>').join('')+(edit?'<td>'+buttons(r)+'</td>':'')+'</tr>').join('')+'</tbody></table></div><div class="mobile-data">'+rows.map(r=>'<article class="mobile-card"><div class="mobile-card-head"><div><strong>'+e(r[titleKey])+'</strong><small>'+e(s==='Equipment'?r.line+' · EQID '+r.eqid:s==='Work_List'?r.model+' · '+r.group:s==='Work_Log'?r.date+' · '+r.line:r.date+' · '+r.model)+'</small></div>'+(r.status?status(r.status):'')+'</div><dl>'+cols.filter(([k])=>k!==titleKey&&k!=='status').map(([k,label])=>'<dt>'+e(label)+'</dt><dd>'+cell(r,k)+'</dd>').join('')+'</dl>'+(edit?'<div class="actions">'+buttons(r)+'</div>':'')+'</article>').join('')+'</div>':'<div class="empty">검색 조건에 맞는 항목이 없습니다.</div>';
 }
@@ -94,7 +94,7 @@ function render(){
  $('#main').innerHTML=(scopePages.includes(p)||['downloads','Work_List'].includes(p))?scopeBar()+content:content;
  if(p==='Users'&&members===null&&!memberError&&!memberLoading)loadMembers();
  if(p==='Calendar')calendarEnsureLoad();
- if(p==='dashboard'||p==='Issues')issueEnsureLoad();
+ if(issueDataPages.includes(p))issueEnsureLoad();
 }
 function tableRefresh(){const target=$('#tableResults');if(target){target.innerHTML=pageRows(current);$('#rowCount').textContent=filtered(current).length+'개 항목'}}
 const today=()=>new Date(Date.now()+9*3600000).toISOString().slice(0,10);
@@ -111,10 +111,11 @@ function modal(s,id,mode='edit'){
   else if(type==='groups'||type==='status'){let choices=type==='groups'?state.lists.groups:['진행 중','개발 中','완료','대기'];if(val&&!choices.includes(val))choices=[...choices,val];inp='<select '+attrs+'><option value="">선택</option>'+choices.map(v=>'<option '+(v===val?'selected':'')+' value="'+e(v)+'">'+e(v)+'</option>').join('')+'</select>'}
   else inp='<input '+attrs+' type="'+(type==='date'?'date':'text')+'" value="'+e(val)+'" '+(type==='models'?'list="models"':k==='line'?'list="site-line-options"':'')+'>';
   return '<div class="form-field '+(type==='textarea'?'full':'')+'"><label for="field-'+k+'">'+e(label)+(req?' <span>*</span>':'')+'</label>'+inp+'</div>';
- }).join('')+'<datalist id="models">'+models().map(v=>'<option value="'+e(v)+'"></option>').join('')+'</datalist>';
+ }).join('')+'<datalist id="models">'+models().map(v=>'<option value="'+e(v)+'"></option>').join('')+'</datalist>'+(s==='Work_Log'?issueWorkField(row):'');
  $('#dialog').showModal();
+ if(s==='Work_Log'&&mode!=='delete')issueWorkRefreshOptions();
 }
-$('#editForm').addEventListener('submit',async ev=>{ev.preventDefault();let btn=$('#saveDialog');btn.disabled=true;$('#formError').textContent='';try{let b={sheet:editing.sheet,id:editing.id,action:editing.mode==='delete'?'delete':editing.id?'update':'create'};if(b.action!=='delete')b.record=Object.fromEntries(new FormData(ev.target));await sendEdit(b);$('#dialog').close();}catch(ex){$('#formError').textContent=ex.message}finally{btn.disabled=false}});
+$('#editForm').addEventListener('submit',async ev=>{ev.preventDefault();let btn=$('#saveDialog');btn.disabled=true;$('#formError').textContent='';try{let b={sheet:editing.sheet,id:editing.id,action:editing.mode==='delete'?'delete':editing.id?'update':'create'};if(b.action!=='delete')b.record=Object.fromEntries(new FormData(ev.target));if(b.sheet==='Work_Log')b.issueWork=issueWorkPayload(b.id,b.action);await sendEdit(b);$('#dialog').close();}catch(ex){$('#formError').textContent=ex.message}finally{btn.disabled=false}});
 function closeMenu(){$('#sidebar').classList.remove('open');$('#scrim').classList.remove('show')}
 $('#mobileMenu').onclick=()=>{$('#sidebar').classList.toggle('open');$('#scrim').classList.toggle('show')};$('#scrim').onclick=closeMenu;
 $('#refresh').onclick=()=>{load().then(()=>{if(state)showToast('최신 데이터를 불러왔습니다.')})};
@@ -167,8 +168,11 @@ async function sendEdit(b){
   if(scoped){const id=b.id||data[b.sheet].find(r=>!state.data[b.sheet].some(old=>old.id===r.id))?.id;const prev=assignment(b.sheet,id);
    payload={...payload,p_record_id:id,p_site_id:b.action==='delete'?null:(b.record?._site_id??prev.site_id)||null,p_line:b.action==='delete'?null:(b.record?._site_line??prev.line)||null};
   }
-  let response=await request('/rest/v1/rpc/'+(scoped?'setup_save_scoped':'setup_save'),payload);
-  setState(normalize(response));render();showToast('변경 사항을 저장했습니다.');
+  let response;
+  if(b.sheet==='Work_Log'&&b.issueWork?.useRpc){
+   response=await request('/rest/v1/rpc/setup_save_work_log_issue',{p_revision:payload.p_revision,p_data:payload.p_data,p_record_id:payload.p_record_id,p_site_id:payload.p_site_id,p_issue_id:b.issueWork.issueId});
+  }else response=await request('/rest/v1/rpc/'+(scoped?'setup_save_scoped':'setup_save'),payload);
+  setState(normalize(response));if(b.sheet==='Work_Log')issueInvalidate();render();showToast('변경 사항을 저장했습니다.');
  }finally{busy=false}
 }
 $('#loginForm').addEventListener('submit',async event=>{
