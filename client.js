@@ -119,7 +119,7 @@ $('#main').addEventListener('change',async ev=>{let t=ev.target;if(t.dataset.fil
 let session=null,refreshing=null,templateLoaded=false;
 try{session=JSON.parse(sessionStorage.getItem('setup_session')||'null')}catch{}
 function persistSession(value){session=value;try{if(value)sessionStorage.setItem('setup_session',JSON.stringify(value));else sessionStorage.removeItem('setup_session')}catch{}}
-function openLogin(message=''){$('#appShell').hidden=true;$('#loginPanel').hidden=false;$('#loginError').textContent=message;$('#loginPassword').value='';state=null;templateLoaded=false;SEED=ENTRIES=XML=undefined}
+function openLogin(message=''){$('#appShell').hidden=true;$('#loginPanel').hidden=false;$('#loginForm').hidden=false;$('#passwordSetupForm')?.remove();$('#loginError').textContent=message;$('#loginPassword').value='';state=null;templateLoaded=false;SEED=ENTRIES=XML=undefined}
 async function authRequest(path,body){
   let response=await fetch(SUPABASE_URL+'/auth/v1/'+path,{method:'POST',headers:{apikey:SUPABASE_KEY,'Content-Type':'application/json'},body:JSON.stringify(body)});
   let result=await response.json();if(!response.ok)throw Error(result.msg||result.message||result.error_description||'로그인에 실패했습니다.');
@@ -158,7 +158,7 @@ $('#loginForm').addEventListener('submit',async event=>{
  try{if(SUPABASE_KEY.includes('REPLACE_'))throw Error('프로그램 설정을 먼저 완료해 주세요.');
   const response=await authRequest('token?grant_type=password',{email:$('#loginEmail').value.trim(),password:$('#loginPassword').value});
   persistSession(response);$('#loginPassword').value='';await load();
- }catch(ex){$('#loginError').textContent=ex.message}finally{btn.disabled=false}
+ }catch(ex){$('#loginError').textContent=ex.message==='Invalid login credentials'?'이메일 또는 비밀번호가 일치하지 않습니다. 비밀번호 설정이 안 된 계정은 관리자에게 문의하세요.':ex.message}finally{btn.disabled=false}
 });
 $('#logout').onclick=async()=>{
  try{let token=await freshToken();await fetch(SUPABASE_URL+'/auth/v1/logout',{method:'POST',headers:{apikey:SUPABASE_KEY,Authorization:'Bearer '+token}})}catch{}
@@ -178,4 +178,48 @@ document.addEventListener('click',async ev=>{
 });
 window.addEventListener('focus',()=>{if(session&&state&&!busy&&!$('#dialog').open)load()});
 if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
-load();
+// Handle Supabase's email confirmation / recovery redirect. Keep the temporary
+// token in memory only, and remove credentials from the visible address immediately.
+async function emailAuthRequest(token,method='GET',body){
+ const res=await fetch(SUPABASE_URL+'/auth/v1/user',{method,headers:{apikey:SUPABASE_KEY,Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),cache:'no-store'});
+ let data={};try{data=await res.json()}catch{}
+ if(!res.ok)throw Error(data.msg||data.message||data.error_description||'이메일 인증 연결을 확인해 주세요.');
+ return data;
+}
+async function closeEmailSession(token){
+ try{await fetch(SUPABASE_URL+'/auth/v1/logout?scope=local',{method:'POST',headers:{apikey:SUPABASE_KEY,Authorization:'Bearer '+token},cache:'no-store'})}catch{}
+}
+async function showPasswordSetup(token){
+ // Verify the token against Supabase (do not trust email/type claims in the URL).
+ persistSession(null);openLogin();
+ let user;
+ try{user=await emailAuthRequest(token);if(!user.email||!user.email_confirmed_at)throw Error('이메일 인증을 완료해 주세요.')}
+ catch{openLogin('인증 링크가 만료되었거나 유효하지 않습니다. 관리자에게 새 비밀번호 재설정 메일을 요청하세요.');return}
+ $('#loginForm').hidden=true;
+ const form=document.createElement('form');form.id='passwordSetupForm';form.className='login-card';
+ form.innerHTML='<div class="login-brand">SET-UP</div><h1>비밀번호 설정</h1><p>인증된 이메일 계정의 새 비밀번호를 설정하세요.</p><label>이메일</label><p id="setupAccount"></p><label for="setupPassword">새 비밀번호</label><input id="setupPassword" type="password" required minlength="10" autocomplete="new-password" placeholder="10자 이상"><label for="setupPasswordAgain">비밀번호 확인</label><input id="setupPasswordAgain" type="password" required minlength="10" autocomplete="new-password"><p class="form-error" id="setupPasswordError" role="alert"></p><button class="btn primary" type="submit">비밀번호 저장</button><button class="btn secondary" type="button" id="setupCancel">취소하고 로그인으로 이동</button>';
+ $('#loginPanel').appendChild(form);$('#setupAccount').textContent=user.email;
+ $('#setupCancel').onclick=async()=>{await closeEmailSession(token);token=null;openLogin();};
+ form.addEventListener('submit',async event=>{
+  event.preventDefault();const password=$('#setupPassword').value,again=$('#setupPasswordAgain').value;
+  if(password.length<10||password!==again){$('#setupPasswordError').textContent=password.length<10?'비밀번호는 10자 이상 입력해 주세요.':'비밀번호 확인이 일치하지 않습니다.';return}
+  const btn=form.querySelector('button[type="submit"]');btn.disabled=true;$('#setupCancel').disabled=true;$('#setupPasswordError').textContent='';
+  try{
+   await emailAuthRequest(token,'PUT',{password});
+   form.reset();
+   await closeEmailSession(token);token=null;persistSession(null);openLogin();$('#loginEmail').value=user.email;showToast('비밀번호 저장 완료. 새 비밀번호로 로그인해 주세요.');
+  }catch(ex){$('#setupPasswordError').textContent=ex.message;}finally{btn.disabled=false;const cancel=$('#setupCancel');if(cancel)cancel.disabled=false;}
+ });
+}
+async function initAuth(){
+ const params=new URLSearchParams(location.hash.slice(1));
+ const token=params.get('access_token'),type=params.get('type');
+ if(token||params.has('refresh_token')||params.has('error')||params.has('error_description')){
+  // Never retain the URL's tokens or send them to logging/analytics services.
+  history.replaceState(null,'',location.pathname+location.search);
+  if(token&&['signup','recovery','invite','email'].includes(type)){await showPasswordSetup(token);return;}
+  openLogin('인증 링크가 만료되었거나 유효하지 않습니다. 관리자에게 새 비밀번호 재설정 메일을 요청하세요.');return;
+ }
+ await load();
+}
+initAuth();
