@@ -4,7 +4,7 @@ const paths={
 const ico=name=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+(paths[name]||paths.file)+'</svg>';
 document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=ico(el.dataset.icon));
 const $=s=>document.querySelector(s), e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const labels={dashboard:'대시보드',Rate:'진척률',Progress:'작업 진행 현황',Work_Log:'작업 일지',Q_A:'문의 / 답변',Equipment:'설비 관리',Work_List:'작업 목록',downloads:'엑셀 다운로드',Sites:'사업장 관리',Users:'사용자 관리',Password:'비밀번호 변경'};
+const labels={dashboard:'대시보드',Calendar:'일정 관리',Rate:'진척률',Progress:'작업 진행 현황',Work_Log:'작업 일지',Q_A:'문의 / 답변',Equipment:'설비 관리',Work_List:'작업 목록',downloads:'엑셀 다운로드',Sites:'사업장 관리',Users:'사용자 관리',Password:'비밀번호 변경'};
 const descriptions={Rate:'설비별 셋업 단계 및 전체 진척률을 확인합니다.',Progress:'설비를 선택하고 세부 작업별 완료일을 기록합니다.',Work_Log:'현장 작업 기록과 예정 작업을 관리합니다.',Q_A:'문의 사항, 답변 및 처리 상태를 관리합니다.',Equipment:'등록된 설비의 기준 정보를 조회하고 관리합니다.',Work_List:'설비 종류에 따른 단위 작업과 세부 작업을 관리합니다.',downloads:'엑셀의 원본 서식과 연동 수식을 유지하여 다운로드합니다.'};
 const cfg={
  Equipment:{fields:[['line','라인',1],['model','설비',1,'models'],['serial','S/N'],['eqid','EQID',1],['unit','호기'],['location','위치'],['delivery','납품일',0,'date']],cols:[['no','순번'],['line','라인'],['model','설비'],['serial','S/N'],['eqid','EQID'],['unit','호기'],['location','위치'],['delivery','납품일']],filters:[['model','전체 설비']]},
@@ -90,9 +90,10 @@ function render(){
  if(!state)return;let p=decodeURIComponent(location.hash.slice(1))||'dashboard';if(!labels[p]||['Users','Sites'].includes(p)&&!state.user.admin)p='dashboard';if(p!==current){current=p;page=1;search='';filters={}}
  $('#crumb').textContent=labels[p];document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('active',x.dataset.page===p));
  if(scopeSite&&scopeSite!=='__unassigned__'&&!state.sites.some(x=>x.id===scopeSite)){scopeSite='';scopeLine='';}if(scopeLine&&!linesFor(scopeSite).includes(scopeLine))scopeLine='';
- let content=p==='dashboard'?dashboard():p==='Progress'?progressPage():p==='downloads'?downloads():p==='Sites'?siteAdminPage():p==='Users'?usersPage():p==='Password'?passwordPage():recordPage(p);
+ let content=p==='dashboard'?dashboard():p==='Calendar'?calendarPage():p==='Progress'?progressPage():p==='downloads'?downloads():p==='Sites'?siteAdminPage():p==='Users'?usersPage():p==='Password'?passwordPage():recordPage(p);
  $('#main').innerHTML=(scopePages.includes(p)||['downloads','Work_List'].includes(p))?scopeBar()+content:content;
  if(p==='Users'&&members===null&&!memberError&&!memberLoading)loadMembers();
+ if(p==='Calendar')calendarEnsureLoad();
 }
 function tableRefresh(){const target=$('#tableResults');if(target){target.innerHTML=pageRows(current);$('#rowCount').textContent=filtered(current).length+'개 항목'}}
 const today=()=>new Date(Date.now()+9*3600000).toISOString().slice(0,10);
@@ -126,7 +127,7 @@ $('#main').addEventListener('change',async ev=>{let t=ev.target;if(t.dataset.fil
 let session=null,refreshing=null,templateLoaded=false;
 try{session=JSON.parse(sessionStorage.getItem('setup_session')||'null')}catch{}
 function persistSession(value){session=value;try{if(value)sessionStorage.setItem('setup_session',JSON.stringify(value));else sessionStorage.removeItem('setup_session')}catch{}}
-function openLogin(message=''){scopeSite='';scopeLine='';siteEditId='';closeMenu();$('#firstPasswordForm')?.remove();if($('#memberDialog').open)$('#memberDialog').close();$('#memberFields').innerHTML='';memberEdit=null;members=null;memberError='';accountStatus=null;$('#main').innerHTML='';$('#appShell').hidden=true;$('#loginPanel').hidden=false;$('#loginForm').hidden=false;$('#passwordSetupForm')?.remove();$('#recoveryCodeForm')?.remove();$('#loginError').textContent=message;$('#loginPassword').value='';state=null;templateLoaded=false;SEED=ENTRIES=XML=undefined}
+function openLogin(message=''){calendarClear();scopeSite='';scopeLine='';siteEditId='';closeMenu();$('#firstPasswordForm')?.remove();if($('#memberDialog').open)$('#memberDialog').close();$('#memberFields').innerHTML='';memberEdit=null;members=null;memberError='';accountStatus=null;$('#main').innerHTML='';$('#appShell').hidden=true;$('#loginPanel').hidden=false;$('#loginForm').hidden=false;$('#passwordSetupForm')?.remove();$('#recoveryCodeForm')?.remove();$('#loginError').textContent=message;$('#loginPassword').value='';state=null;templateLoaded=false;SEED=ENTRIES=XML=undefined}
 async function authRequest(path,body){
   let response=await fetch(SUPABASE_URL+'/auth/v1/'+path,{method:'POST',headers:{apikey:SUPABASE_KEY,'Content-Type':'application/json'},body:JSON.stringify(body)});
   let result=await response.json();if(!response.ok)throw Error(result.msg||result.message||result.error_description||'로그인에 실패했습니다.');
@@ -153,7 +154,7 @@ async function load(){
  if(!info.active){persistSession(null);openLogin('이용할 수 없는 계정입니다. 관리자에게 문의하세요.');return}
  if(info.password_change_required){showFirstPassword(info);return}
  accountStatus=info;
- let s=normalize(await request('/rest/v1/rpc/setup_load',{}));$('#loginPanel').hidden=true;$('#appShell').hidden=false;setState(s);if(current==='Users'&&s.user.admin&&!accountBusy){members=null;memberError='';}render()}
+ let s=normalize(await request('/rest/v1/rpc/setup_load',{}));$('#loginPanel').hidden=true;$('#appShell').hidden=false;setState(s);if(current==='Calendar')calendarResetData();if(current==='Users'&&s.user.admin&&!accountBusy){members=null;memberError='';}render()}
  catch(ex){openLogin(ex.message||'서버 연결을 확인해 주세요.');persistSession(null)}
 }
 async function sendEdit(b){
@@ -199,7 +200,7 @@ document.addEventListener('click',async ev=>{
   showToast('엑셀 파일이 준비되었습니다.');
  }catch(ex){showToast(ex.message,true)}finally{link.removeAttribute('aria-busy')}
 });
-window.addEventListener('focus',()=>{if(session&&state&&!busy&&!accountBusy&&!$('#dialog').open&&!$('#memberDialog').open&&current!=='Password')load()});
+window.addEventListener('focus',()=>{if(session&&state&&!busy&&!accountBusy&&!$('#dialog').open&&!$('#memberDialog').open&&!$('#calendarDialog').open&&current!=='Password')load()});
 if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
 // Handle Supabase's email confirmation / recovery redirect. Keep the temporary
 // token in memory only, and remove credentials from the visible address immediately.
@@ -476,4 +477,5 @@ $('#main').addEventListener('submit',async event=>{
 });
 
 $('#openRecoveryCode').onclick=openRecoveryCode;
+calendarInit();
 initAuth();
