@@ -1,6 +1,6 @@
 const SHEETS=['Rate','Progress','Work_Log','Q_A','Equipment','Work_List'];
 let SEED,ENTRIES,XML;
-const LISTS={"models": ["COSMOS-100", "COSMOS-100N", "NaVi-TM100L", "NaVi-TM200L", "OFIC", "OGIC", "OGSM", "OWIC", "EFEM", "WOA-683"], "groups": ["UT Set-Up", "Hardware Set-Up", "Performance Test", "장비 RUN", "셋업 완료", "기타 작업"], "progressGroups": [["UT Set-Up", 6, 10], ["Hardware Set-Up", 16, 13], ["Performance Test", 29, 8], ["장비 RUN", 37, 3], ["셋업 완료", 40, 1]]};
+const LISTS={"models": ["COSMOS-100", "COSMOS-100N", "NaVi-TM100L", "NaVi-TM200L", "ProFAST", "PGAC-10", "SOT-200B", "WIM-100", "PAMS", "WOA-683", "IFM-70", "IFM-74", "SOT-200S", "SOT-200P"], "groups": ["UT Set-Up", "Hardware Set-Up", "Performance Test", "장비 RUN", "셋업 완료", "기타 작업"], "progressGroups": [["UT Set-Up", 6, 10], ["Hardware Set-Up", 16, 13], ["Performance Test", 29, 8], ["장비 RUN", 37, 3], ["셋업 완료", 40, 1]]};
 const SCHEMA={
  Equipment:{fields:['line','model','serial','eqid','unit','location','delivery'],required:['line','model','eqid'],first:3,max:32},
  Work_List:{fields:['model','group','task','code'],required:['model','group','task','code'],first:2,max:506},
@@ -133,6 +133,16 @@ function patchRecords(xml,sheet,current){
  }
  return xml;
 }
+// Revised Work_List equipment master (column I) and newly registered active models.
+function workbookModels(data){
+ return [...new Set([...LISTS.models,...data.Work_List.map(r=>r.model),...data.Equipment.map(r=>r.model)])].filter(Boolean);
+}
+function patchModelList(xml,models){
+ for(let i=0;i<models.length;i++)xml=rowXML(xml,i+2,{I:models[i]},12);
+ const last=models.length+1;
+ xml=xml.replace(/(<dimension ref="[A-Z]+\d+:[A-Z]+)(\d+)(")/,(_,a,b,c)=>a+Math.max(Number(b),last)+c);
+ return xml;
+}
 const canonical=v=>Array.isArray(v)?v.map(canonical):v&&typeof v==="object"?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v;
 const same=(a,b)=>JSON.stringify(canonical(a))===JSON.stringify(canonical(b));
 function activeView(xml,selected){return xml.replace(/<sheetView\b[^>]*>/g,m=>{m=m.replace(/\s+tabSelected="[^"]*"/g,'');if(selected)m=m.replace(/(\/?>)$/,' tabSelected="1"$1');return m;});}
@@ -167,7 +177,7 @@ function zip(entries,replace){
  return new Blob([...chunks,...central,e],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
 }
 function exportBook(data,selected){
- let rep={}; let idx=SHEETS.indexOf(selected);
+ let rep={}; let idx=SHEETS.indexOf(selected),models=workbookModels(data);
  let w=XML['xl/workbook.xml'].replace(/activeTab="\d+"/,'activeTab="'+idx+'"');
  const changed=!same(data,SEED);
  if(changed){
@@ -181,6 +191,8 @@ function exportBook(data,selected){
   let x=XML[key];
   if(SCHEMA[sheet]&&!same(data[sheet],SEED[sheet]))x=patchRecords(x,sheet,data[sheet]);
   if(sheet==='Progress')x=patchProgress(x,data);
+  if(sheet==='Work_List')x=patchModelList(x,models);
+  if(sheet==='Work_Log')x=x.replace(/Work_List!\$I\$2:\$I\$11/g,'Work_List!$I$2:$I$'+(models.length+1));
   x=activeView(x,i-1===idx);
   if(x!==XML[key])rep[key]=x;
  }
