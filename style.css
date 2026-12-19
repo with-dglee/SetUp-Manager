@@ -40,3 +40,15 @@
 .issue-linked-log div{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5;font-size:13px}
 @media(max-width:700px){.issue-dashboard-values{gap:10px}.issue-dashboard-row .issue-days{font-size:16px}.issue-dashboard-row .issue-days small{font-size:10px}.issue-card-meta{flex-wrap:wrap}.issue-card-meta .issue-dashboard-values{margin-left:auto}.issue-work-field{padding:10px}}
 @media(max-width:360px){.issue-dashboard-values{gap:7px}.issue-dashboard-row .issue-days{font-size:14px}.issue-dashboard-row .issue-days small{font-size:9px}}
+
+/* Calendar completion status is independent of issue/work-log and workbook data. */
+.cal-chip-open{background:#e3effb;color:#234f78;border-left-color:#467eaf}
+.cal-chip-complete{background:#dff3e7;color:#17643d;border-left-color:#2d9a61;text-decoration:line-through}
+.cal-completion-legend{display:flex;align-items:center;flex-wrap:wrap;justify-content:flex-end;gap:6px 14px;padding:10px 13px;border-top:1px solid var(--line);font-size:11px;color:var(--muted)}
+.cal-completion-legend span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}.cal-completion-legend i{width:10px;height:10px;border-radius:2px;display:inline-block}
+.cal-legend-open{background:#467eaf}.cal-legend-closed{background:#2d9a61}.cal-completion-legend small{display:none}
+.cal-event-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}.cal-event-top strong{min-width:0;flex:1}.cal-event-complete{border-left-color:#2d9a61;background:#f8fcf9}.cal-event-complete .cal-event-top strong{color:#2f6247}
+.cal-completion-check{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;flex-shrink:0;font-size:12px;font-weight:650;line-height:1.5;color:#536e7c;cursor:pointer;min-height:26px}
+.cal-completion-check input[type=checkbox]{width:18px;height:18px;margin:0;flex:0 0 18px;accent-color:#218452;cursor:pointer}.cal-completion-check input:disabled{cursor:wait}.cal-completion-check.is-complete{color:#167343}
+.cal-completion-meta{margin-top:9px;font-size:12px;line-height:1.5;color:#216b43;overflow-wrap:anywhere}.cal-event-footer{min-width:0}
+@media(max-width:620px){.cal-completion-legend{justify-content:center;padding:8px 5px;gap:6px 12px}.cal-completion-legend small{display:inline;font-size:10px}.cal-mobile-count.none-complete{background:#e3effb;color:#234f78}.cal-mobile-count.some-complete{background:#e6eff5;color:#2d596a}.cal-mobile-count.all-complete{background:#dff3e7;color:#17643d}.cal-completion-check{min-height:34px;font-size:13px}.cal-completion-check input[type=checkbox]{width:20px;height:20px;flex-basis:20px}}

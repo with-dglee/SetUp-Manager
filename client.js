@@ -205,7 +205,7 @@ document.addEventListener('click',async ev=>{
   showToast('엑셀 파일이 준비되었습니다.');
  }catch(ex){showToast(ex.message,true)}finally{link.removeAttribute('aria-busy')}
 });
-window.addEventListener('focus',()=>{if(session&&state&&!busy&&!accountBusy&&!$('#dialog').open&&!$('#memberDialog').open&&!$('#calendarDialog').open&&!$('#issueDialog').open&&!issueSaving&&current!=='Password')load()});
+window.addEventListener('focus',()=>{if(session&&state&&!busy&&!accountBusy&&!$('#dialog').open&&!$('#memberDialog').open&&!$('#calendarDialog').open&&!calendarSaving&&!$('#issueDialog').open&&!issueSaving&&current!=='Password')load()});
 if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
 // Handle Supabase's email confirmation / recovery redirect. Keep the temporary
 // token in memory only, and remove credentials from the visible address immediately.
