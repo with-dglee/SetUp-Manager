@@ -4,7 +4,7 @@ const paths={
 const ico=name=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+(paths[name]||paths.file)+'</svg>';
 document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=ico(el.dataset.icon));
 const $=s=>document.querySelector(s), e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const labels={dashboard:'대시보드',Rate:'진척률',Progress:'작업 진행 현황',Work_Log:'작업 일지',Q_A:'문의 / 답변',Equipment:'설비 관리',Work_List:'작업 목록',downloads:'엑셀 다운로드'};
+const labels={dashboard:'대시보드',Rate:'진척률',Progress:'작업 진행 현황',Work_Log:'작업 일지',Q_A:'문의 / 답변',Equipment:'설비 관리',Work_List:'작업 목록',downloads:'엑셀 다운로드',Users:'사용자 관리',Password:'비밀번호 변경'};
 const descriptions={Rate:'설비별 셋업 단계 및 전체 진척률을 확인합니다.',Progress:'설비를 선택하고 세부 작업별 완료일을 기록합니다.',Work_Log:'현장 작업 기록과 예정 작업을 관리합니다.',Q_A:'문의 사항, 답변 및 처리 상태를 관리합니다.',Equipment:'등록된 설비의 기준 정보를 조회하고 관리합니다.',Work_List:'설비 종류에 따른 단위 작업과 세부 작업을 관리합니다.',downloads:'엑셀의 원본 서식과 연동 수식을 유지하여 다운로드합니다.'};
 const cfg={
  Equipment:{fields:[['line','라인',1],['model','설비',1,'models'],['serial','S/N'],['eqid','EQID',1],['unit','호기'],['location','위치'],['delivery','납품일',0,'date']],cols:[['no','순번'],['line','라인'],['model','설비'],['serial','S/N'],['eqid','EQID'],['unit','호기'],['location','위치'],['delivery','납품일']],filters:[['model','전체 설비']]},
@@ -23,7 +23,7 @@ const models=()=>[...new Set([...state.lists.models,...state.data.Equipment.map(
 const adminOnly=s=>s==='Equipment'||s==='Work_List';
 const canEdit=s=>!adminOnly(s)||state.user.admin;
 function showToast(msg,error=false){let t=$('#toast');t.textContent=msg;t.className='toast show'+(error?' error':'');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.className='toast',3500)}
-function setState(s){state=s;$('#userEmail').textContent=s.user.email||'ChatGPT 사용자';$('#userInitial').textContent=(s.user.email||'S')[0].toUpperCase();$('#userRole').textContent=s.user.admin?'관리자':'일반 사용자';$('#rolePill').className='role-pill'+(s.user.admin?' admin':'');$('#rolePill').innerHTML=ico(s.user.admin?'shield':'lock')+(s.user.admin?' 관리자':' 일반 사용자');$('#sync').innerHTML='<i></i> '+(s.updated_at?'동기화 완료':'원본 데이터 연결');}
+function setState(s){state=s;$('#adminNav').hidden=!s.user.admin;if(!s.user.admin){members=null;memberError='';}$('#userEmail').textContent=s.user.email||'ChatGPT 사용자';$('#userInitial').textContent=(s.user.email||'S')[0].toUpperCase();$('#userRole').textContent=s.user.admin?'관리자':'일반 사용자';$('#rolePill').className='role-pill'+(s.user.admin?' admin':'');$('#rolePill').innerHTML=ico(s.user.admin?'shield':'lock')+(s.user.admin?' 관리자':' 일반 사용자');$('#sync').innerHTML='<i></i> '+(s.updated_at?'동기화 완료':'원본 데이터 연결');}
 function header(title,desc,actions='',tag=''){return '<div class="page-header"><div>'+(tag?'<div class="eyebrow">'+e(tag)+'</div>':'')+'<h1>'+e(title)+'</h1><p>'+e(desc)+'</p></div>'+(actions?'<div class="button-row">'+actions+'</div>':'')+'</div>'}
 function stat(label,value,foot,icon){return '<div class="stat"><div class="stat-top">'+e(label)+'<span class="stat-icon">'+ico(icon)+'</span></div><div class="stat-value">'+value+'</div><div class="stat-foot">'+foot+'</div></div>'}
 function mini(name,title){return '<a class="download-mini" href="#" data-export="'+e(name)+'"><span class="file-icon">'+ico('file')+'</span><span><strong>'+name+'</strong><small>'+title+' · .xlsx</small></span><span class="download-end">'+ico('download')+'</span></a>'}
@@ -84,9 +84,10 @@ function progressPage(){
 }
 function downloads(){return header(labels.downloads,descriptions.downloads,'','EXCEL EXPORT')+'<div class="info-banner">'+ico('info')+'각 파일은 선택한 시트로 열리며, 다른 시트를 참조하는 수식과 셀 서식·인쇄 설정을 유지하기 위해 전체 통합문서 형태로 제공됩니다.</div><div class="download-page">'+[['Rate','진척률','설비별 단계별 진척률 및 셋업 요약'],['Work_Log','작업 일지','작업일, 작업 내용, 예정 작업 및 비고'],['Q_A','문의 / 답변','문의 사항, 답변, 담당자 및 처리 상태'],['Progress','작업 진행 현황','설비별 세부 작업 및 완료일'],['Equipment','설비 기준 정보','라인, 설비, EQID 및 납품일'],['Work_List','작업 목록','설비별 단위 작업, 세부 작업 및 연동키']].map(([s,title,d])=>'<section class="download-card"><span class="file-icon">'+ico('file')+'</span><h2>'+s+'</h2><strong>'+title+'</strong><p>'+d+'</p>'+down(s,'secondary','다운로드 (.xlsx)')+'</section>').join('')+'</div>'}
 function render(){
- if(!state)return;let p=decodeURIComponent(location.hash.slice(1))||'dashboard';if(!labels[p])p='dashboard';if(p!==current){current=p;page=1;search='';filters={}}
+ if(!state)return;let p=decodeURIComponent(location.hash.slice(1))||'dashboard';if(!labels[p]||p==='Users'&&!state.user.admin)p='dashboard';if(p!==current){current=p;page=1;search='';filters={}}
  $('#crumb').textContent=labels[p];document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('active',x.dataset.page===p));
- $('#main').innerHTML=p==='dashboard'?dashboard():p==='Progress'?progressPage():p==='downloads'?downloads():recordPage(p);
+ $('#main').innerHTML=p==='dashboard'?dashboard():p==='Progress'?progressPage():p==='downloads'?downloads():p==='Users'?usersPage():p==='Password'?passwordPage():recordPage(p);
+ if(p==='Users'&&members===null&&!memberError&&!memberLoading)loadMembers();
 }
 function tableRefresh(){const target=$('#tableResults');if(target){target.innerHTML=pageRows(current);$('#rowCount').textContent=filtered(current).length+'개 항목'}}
 const today=()=>new Date(Date.now()+9*3600000).toISOString().slice(0,10);
@@ -120,7 +121,7 @@ $('#main').addEventListener('change',async ev=>{let t=ev.target;if(t.dataset.fil
 let session=null,refreshing=null,templateLoaded=false;
 try{session=JSON.parse(sessionStorage.getItem('setup_session')||'null')}catch{}
 function persistSession(value){session=value;try{if(value)sessionStorage.setItem('setup_session',JSON.stringify(value));else sessionStorage.removeItem('setup_session')}catch{}}
-function openLogin(message=''){$('#appShell').hidden=true;$('#loginPanel').hidden=false;$('#loginForm').hidden=false;$('#passwordSetupForm')?.remove();$('#recoveryCodeForm')?.remove();$('#loginError').textContent=message;$('#loginPassword').value='';state=null;templateLoaded=false;SEED=ENTRIES=XML=undefined}
+function openLogin(message=''){closeMenu();$('#firstPasswordForm')?.remove();if($('#memberDialog').open)$('#memberDialog').close();$('#memberFields').innerHTML='';memberEdit=null;members=null;memberError='';accountStatus=null;$('#main').innerHTML='';$('#appShell').hidden=true;$('#loginPanel').hidden=false;$('#loginForm').hidden=false;$('#passwordSetupForm')?.remove();$('#recoveryCodeForm')?.remove();$('#loginError').textContent=message;$('#loginPassword').value='';state=null;templateLoaded=false;SEED=ENTRIES=XML=undefined}
 async function authRequest(path,body){
   let response=await fetch(SUPABASE_URL+'/auth/v1/'+path,{method:'POST',headers:{apikey:SUPABASE_KEY,'Content-Type':'application/json'},body:JSON.stringify(body)});
   let result=await response.json();if(!response.ok)throw Error(result.msg||result.message||result.error_description||'로그인에 실패했습니다.');
@@ -137,13 +138,17 @@ async function request(path,body=null,asBlob=false){
   let token=await freshToken();
   let r=await fetch(SUPABASE_URL+path,{method:body===null?'GET':'POST',headers:{apikey:SUPABASE_KEY,Authorization:'Bearer '+token,...(body===null?{}:{'Content-Type':'application/json'})},body:body===null?undefined:JSON.stringify(body),cache:'no-store'});
   if(!r.ok){let v={};try{v=await r.json()}catch{};let ex=Error(v.message||v.error||'데이터 연결에 실패했습니다.');ex.status=r.status;throw ex}
-  return asBlob?r.json():r.json();
+  return r.status===204?null:r.json();
 }
 function normalize(s){s.lists=LISTS;s.rates=rates(s.data);return s}
 async function load(){
  if(SUPABASE_KEY.includes('REPLACE_')){openLogin('관리자 설정: config.js에 Supabase Publishable Key를 등록해 주세요.');return}
  if(!session){openLogin();return}
- try{let s=normalize(await request('/rest/v1/rpc/setup_load',{}));$('#loginPanel').hidden=true;$('#appShell').hidden=false;setState(s);render()}
+ try{const info=await request('/rest/v1/rpc/setup_member_status',{});
+ if(!info.active){persistSession(null);openLogin('이용할 수 없는 계정입니다. 관리자에게 문의하세요.');return}
+ if(info.password_change_required){showFirstPassword(info);return}
+ accountStatus=info;
+ let s=normalize(await request('/rest/v1/rpc/setup_load',{}));$('#loginPanel').hidden=true;$('#appShell').hidden=false;setState(s);if(current==='Users'&&s.user.admin&&!accountBusy){members=null;memberError='';}render()}
  catch(ex){openLogin(ex.message||'서버 연결을 확인해 주세요.');persistSession(null)}
 }
 async function sendEdit(b){
@@ -177,7 +182,7 @@ document.addEventListener('click',async ev=>{
   showToast('엑셀 파일이 준비되었습니다.');
  }catch(ex){showToast(ex.message,true)}finally{link.removeAttribute('aria-busy')}
 });
-window.addEventListener('focus',()=>{if(session&&state&&!busy&&!$('#dialog').open)load()});
+window.addEventListener('focus',()=>{if(session&&state&&!busy&&!accountBusy&&!$('#dialog').open&&!$('#memberDialog').open&&current!=='Password')load()});
 if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
 // Handle Supabase's email confirmation / recovery redirect. Keep the temporary
 // token in memory only, and remove credentials from the visible address immediately.
@@ -248,5 +253,106 @@ async function initAuth(){
  }
  await load();
 }
+// User administration and password changes.
+let members=null, memberLoading=false, memberError='', memberEdit=null, accountStatus=null, accountBusy=false;
+const roleLabel=r=>r==='admin'?'관리자':'일반 사용자';
+const memberStatus=m=>m.active?m.password_change_required?'비밀번호 변경 대기':'이용 중':'이용 중지';
+const memberBadge=m=>'<span class="status '+(!m.active?'neutral':m.password_change_required?'pending':'')+'">'+memberStatus(m)+'</span>';
+const memberDate=v=>v?new Date(v).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}):'—';
+const ownMember=m=>m.user_id===accountStatus?.user_id;
+const memberAction=m=>ownMember(m)?'<span class="muted">내 계정</span>':'<button class="btn secondary small" data-member-edit="'+e(m.user_id)+'">관리</button>';
+function usersPage(){
+ if(!state?.user.admin)return header('접근 권한 없음','관리자만 사용자 계정을 관리할 수 있습니다.');
+ const action='<button class="btn secondary" data-user-refresh>'+ico('refresh')+'새로고침</button><button class="btn primary" data-member-new>'+ico('plus')+'사용자 추가</button>';
+ const head=header('사용자 관리','직원 계정의 권한 및 이용 상태를 관리합니다.',action);
+ if(memberError)return head+'<section class="panel user-message"><p role="alert">'+e(memberError)+'</p><button class="btn secondary" data-user-refresh>다시 시도</button></section>';
+ if(members===null)return head+'<section class="panel user-message">사용자 목록을 불러오는 중입니다.</section>';
+ const active=members.filter(m=>m.active).length;
+ return head+'<div class="stats user-stats">'+stat('전체 사용자',number(members.length),'등록 계정','list')+stat('이용 중',number(active),'활성 계정','check')+stat('관리자',number(members.filter(m=>m.active&&m.role==='admin').length),'활성 관리자','shield')+stat('이용 중지',number(members.length-active),'업무 데이터 접근 차단','lock')+'</div>'+
+ '<section class="panel"><div class="panel-head"><div><h2>등록된 사용자</h2><p>신규 사용자는 첫 로그인 후 비밀번호를 변경해야 합니다.</p></div></div>'+
+ '<div class="table-wrap desktop-table"><table><thead><tr><th>이메일</th><th>권한</th><th>이용 상태</th><th>최근 로그인 (한국 시간)</th><th>관리</th></tr></thead><tbody>'+
+ members.map(m=>'<tr><td><strong>'+e(m.email)+'</strong>'+(ownMember(m)?' <span class="muted">(나)</span>':'')+'</td><td>'+roleLabel(m.role)+'</td><td>'+memberBadge(m)+'</td><td>'+e(memberDate(m.last_sign_in_at))+'</td><td>'+memberAction(m)+'</td></tr>').join('')+'</tbody></table></div>'+
+ '<div class="mobile-data">'+members.map(m=>'<div class="mobile-card"><div class="mobile-card-head"><strong class="member-email">'+e(m.email)+'</strong>'+memberBadge(m)+'</div><div class="member-detail"><span>'+roleLabel(m.role)+'</span><span>최근 로그인: '+e(memberDate(m.last_sign_in_at))+'</span></div><div class="member-action">'+memberAction(m)+'</div></div>').join('')+'</div></section>';
+}
+async function loadMembers(){
+ if(!state?.user.admin||memberLoading)return;
+ memberLoading=true;memberError='';
+ const actor=accountStatus?.user_id;
+ try{
+  const data=await request('/rest/v1/rpc/setup_admin_list',{});
+  if(state?.user.admin&&accountStatus?.user_id===actor)members=data;
+ }catch(ex){if(state?.user.admin&&accountStatus?.user_id===actor)memberError=ex.message||'사용자 목록을 불러오지 못했습니다.';}
+ finally{memberLoading=false;if(current==='Users'&&state?.user.admin)render();}
+}
+function memberModal(id){
+ if(!state?.user.admin||accountBusy)return;
+ const m=id?members?.find(x=>x.user_id===id):null;
+ if(id&&(!m||ownMember(m)))return;
+ memberEdit=m||{user_id:null,role:'member',active:true};
+ $('#memberTitle').textContent=m?'사용자 권한 / 상태 변경':'신규 사용자 추가';
+ $('#memberError').textContent='';$('#memberSave').disabled=false;
+ $('#memberFields').innerHTML='<div class="form-field full"><label for="memberEmail">이메일</label><input id="memberEmail" name="email" type="email" maxlength="254" required '+(m?'readonly value="'+e(m.email)+'"':'autocomplete="off" placeholder="직원 이메일 주소"')+'></div>'+
+ '<div class="form-field full"><label for="memberRole">권한</label><select id="memberRole" name="role"><option value="member" '+(memberEdit.role==='member'?'selected':'')+'>일반 사용자</option><option value="admin" '+(memberEdit.role==='admin'?'selected':'')+'>관리자</option></select><small class="muted">관리자는 사용자 관리 및 설비·작업 목록 수정이 가능합니다.</small></div>'+
+ (m?'<div class="form-field full"><label for="memberActive">이용 상태</label><select id="memberActive"><option value="true" '+(m.active?'selected':'')+'>이용 중</option><option value="false" '+(!m.active?'selected':'')+'>이용 중지</option></select><small class="muted">이용을 중지해도 기존 업무 기록은 삭제되지 않습니다.</small></div>':
+ '<div class="form-field full"><label for="memberPassword">초기 비밀번호</label><input id="memberPassword" type="password" required minlength="12" maxlength="72" autocomplete="new-password" placeholder="12자 이상"></div><div class="form-field full"><label for="memberPasswordAgain">초기 비밀번호 확인</label><input id="memberPasswordAgain" type="password" required minlength="12" maxlength="72" autocomplete="new-password"><small class="muted">초기 비밀번호를 해당 직원에게 안전하게 전달하세요. 첫 로그인 때 새 비밀번호 설정이 필요합니다.</small></div>');
+ $('#memberDialog').showModal();
+}
+function closeMemberDialog(){if(!accountBusy){$('#memberDialog').close();$('#memberFields').innerHTML='';memberEdit=null;}}
+$('#memberCancel').onclick=closeMemberDialog;
+$('#memberClose').onclick=closeMemberDialog;
+$('#memberDialog').addEventListener('cancel',event=>{event.preventDefault();closeMemberDialog()});
+$('#memberForm').addEventListener('submit',async event=>{
+ event.preventDefault();if(accountBusy||!state?.user.admin||!memberEdit)return;
+ const role=$('#memberRole').value,m=memberEdit,btn=$('#memberSave');
+ const password=$('#memberPassword')?.value||'';
+ if(!m.user_id&&(password!==$('#memberPasswordAgain').value||!validPassword(password))){$('#memberError').textContent='초기 비밀번호는 12자 이상, 72바이트 이하이며 확인 입력과 일치해야 합니다.';return}
+ accountBusy=true;btn.disabled=true;$('#memberCancel').disabled=true;$('#memberClose').disabled=true;$('#memberError').textContent='';
+ try{
+  if(m.user_id)await request('/rest/v1/rpc/setup_change_member',{p_user_id:m.user_id,p_role:role,p_active:$('#memberActive').value==='true'});
+  else await request('/functions/v1/setup-create-user',{email:$('#memberEmail').value.trim(),password,role});
+  accountBusy=false;closeMemberDialog();members=null;memberError='';render();showToast(m.user_id?'사용자 정보를 변경했습니다.':'사용자 계정을 등록했습니다.');
+ }catch(ex){$('#memberError').textContent=ex.message||'저장하지 못했습니다.';}
+ finally{accountBusy=false;btn.disabled=false;$('#memberCancel').disabled=false;$('#memberClose').disabled=false;}
+});
+$('#main').addEventListener('click',event=>{
+ const button=event.target.closest('button');if(!button||current!=='Users'||!state?.user.admin)return;
+ if(button.hasAttribute('data-member-new'))memberModal();
+ else if(button.dataset.memberEdit)memberModal(button.dataset.memberEdit);
+ else if(button.hasAttribute('data-user-refresh')){if(!memberLoading){members=null;memberError='';render()}}
+});
+const validPassword=p=>p.length>=12&&new TextEncoder().encode(p).length<=72;
+const passwordFields=()=>'<label for="accountCurrent">현재 비밀번호</label><input id="accountCurrent" type="password" required autocomplete="current-password"><label for="accountNew">새 비밀번호</label><input id="accountNew" type="password" required minlength="12" maxlength="72" autocomplete="new-password" placeholder="12자 이상"><label for="accountAgain">새 비밀번호 확인</label><input id="accountAgain" type="password" required minlength="12" maxlength="72" autocomplete="new-password"><p class="form-error" id="accountError" role="alert"></p><button class="btn primary" type="submit">비밀번호 변경</button>';
+function passwordPage(){return header('비밀번호 변경','현재 비밀번호를 확인한 후 새 비밀번호를 설정합니다.')+'<section class="panel password-panel"><form id="accountPasswordForm" class="account-form"><p class="muted">'+e(accountStatus?.email||state.user.email)+'</p>'+passwordFields()+'</form></section>';}
+function showFirstPassword(info){
+ openLogin();accountStatus=info;$('#loginForm').hidden=true;
+ const form=document.createElement('form');form.id='firstPasswordForm';form.className='login-card account-form';
+ form.innerHTML='<div class="login-brand">SET-UP</div><h1>첫 로그인 · 비밀번호 변경</h1><p>보안을 위해 관리자가 등록한 초기 비밀번호를 변경한 후 이용할 수 있습니다.</p><p class="muted">'+e(info.email)+'</p>'+passwordFields()+'<button class="btn secondary" id="firstCancel" type="button">취소하고 로그인으로 이동</button>';
+ $('#loginPanel').appendChild(form);
+ $('#firstCancel').onclick=async()=>{if(accountBusy)return;try{await closeEmailSession(await freshToken())}catch{}persistSession(null);openLogin();};
+ form.addEventListener('submit',changePassword);
+}
+async function changePassword(event){
+ event.preventDefault();if(accountBusy||!accountStatus?.active)return;
+ const form=event.target,err=form.querySelector('#accountError'),btn=form.querySelector('button[type=submit]');
+ const old=form.querySelector('#accountCurrent').value,pw=form.querySelector('#accountNew').value,again=form.querySelector('#accountAgain').value;
+ if(!validPassword(pw)||pw!==again||pw===old){err.textContent='새 비밀번호는 현재 비밀번호와 달라야 하며 12자 이상, 72바이트 이하로 확인 입력과 일치해야 합니다.';return}
+ const email=accountStatus.email,actor=accountStatus.user_id;
+ accountBusy=true;btn.disabled=true;err.textContent='';
+ try{
+  // Re-authenticate with the current password before changing it.
+  const fresh=await authRequest('token?grant_type=password',{email,password:old});
+  if(fresh.user?.id!==actor)throw Error('계정을 다시 확인해 주세요.');
+  persistSession(fresh);
+  await emailAuthRequest(fresh.access_token,'PUT',{password:pw});
+  // Supabase may revoke a previous session after password update. The next
+  // login checks the database restriction again before fetching any work data.
+  try{await fetch(SUPABASE_URL+'/auth/v1/logout?scope=global',{method:'POST',headers:{apikey:SUPABASE_KEY,Authorization:'Bearer '+fresh.access_token}})}catch{}
+  form.reset();persistSession(null);openLogin();$('#loginEmail').value=email;history.replaceState(null,'',location.pathname+location.search+'#dashboard');
+  showToast('비밀번호 변경 완료. 새 비밀번호로 로그인해 주세요.');
+ }catch(ex){err.textContent=ex.message==='Invalid login credentials'?'현재 비밀번호가 일치하지 않습니다.':ex.message;}
+ finally{accountBusy=false;btn.disabled=false;}
+}
+$('#main').addEventListener('submit',event=>{if(event.target.id==='accountPasswordForm')changePassword(event)});
+
 $('#openRecoveryCode').onclick=openRecoveryCode;
 initAuth();
