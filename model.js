@@ -1,6 +1,6 @@
 const SHEETS=['Rate','Progress','Work_Log','Q_A','Equipment','Work_List'];
 let SEED,ENTRIES,XML;
-const LISTS={"models": ["COSMOS-100", "COSMOS-100N", "NaVi-TM100L", "NaVi-TM200L", "ProFAST", "PGAC-10", "SOT-200B", "WIM-100", "PAMS", "WOA-683", "IFM-70", "IFM-74", "SOT-200S", "SOT-200P"], "groups": ["UT Set-Up", "Hardware Set-Up", "Performance Test", "장비 RUN", "셋업 완료", "기타 작업"], "progressGroups": [["UT Set-Up", 6, 10], ["Hardware Set-Up", 16, 13], ["Performance Test", 29, 8], ["장비 RUN", 37, 3], ["셋업 완료", 40, 1]]};
+const LISTS={"models": ["COSMOS-100", "COSMOS-100N", "NaVi-TM100L", "NaVi-TM200L", "ProFAST", "PGAC-10", "SOT-200B", "WIM-10", "PAMS", "WOA-683", "IFM-70", "IFM-74", "SOT-200S", "SOT-200P"], "groups": ["UT Set-Up", "Hardware Set-Up", "Performance Test", "장비 RUN", "셋업 완료", "기타 작업"], "progressGroups": [["UT Set-Up", 6, 10], ["Hardware Set-Up", 16, 13], ["Performance Test", 29, 8], ["장비 RUN", 37, 3], ["셋업 완료", 40, 1]]};
 const SCHEMA={
  Equipment:{fields:['line','model','serial','eqid','unit','location','delivery'],required:['line','model','eqid'],first:3,max:32},
  Work_List:{fields:['model','group','task','code'],required:['model','group','task','code'],first:2,max:506},
