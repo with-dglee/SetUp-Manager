@@ -260,16 +260,16 @@ const memberStatus=m=>m.active?m.password_change_required?'비밀번호 변경 �
 const memberBadge=m=>'<span class="status '+(!m.active?'neutral':m.password_change_required?'pending':'')+'">'+memberStatus(m)+'</span>';
 const memberDate=v=>v?new Date(v).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}):'—';
 const ownMember=m=>m.user_id===accountStatus?.user_id;
-const memberAction=m=>ownMember(m)?'<span class="muted">내 계정</span>':'<button class="btn secondary small" data-member-edit="'+e(m.user_id)+'">관리</button>';
+const memberAction=m=>ownMember(m)?'<span class="muted">내 계정</span>':'<div class="member-buttons"><button class="btn secondary small" data-member-edit="'+e(m.user_id)+'">관리</button>'+(!m.active?'<button class="btn danger small" data-member-delete="'+e(m.user_id)+'">'+ico('trash')+'계정 삭제</button>':'')+'</div>';
 function usersPage(){
  if(!state?.user.admin)return header('접근 권한 없음','관리자만 사용자 계정을 관리할 수 있습니다.');
  const action='<button class="btn secondary" data-user-refresh>'+ico('refresh')+'새로고침</button><button class="btn primary" data-member-new>'+ico('plus')+'사용자 추가</button>';
- const head=header('사용자 관리','직원 계정의 권한 및 이용 상태를 관리합니다.',action);
+ const head=header('사용자 관리','직원 계정의 권한과 이용 상태를 관리합니다.',action);
  if(memberError)return head+'<section class="panel user-message"><p role="alert">'+e(memberError)+'</p><button class="btn secondary" data-user-refresh>다시 시도</button></section>';
  if(members===null)return head+'<section class="panel user-message">사용자 목록을 불러오는 중입니다.</section>';
  const active=members.filter(m=>m.active).length;
  return head+'<div class="stats user-stats">'+stat('전체 사용자',number(members.length),'등록 계정','list')+stat('이용 중',number(active),'활성 계정','check')+stat('관리자',number(members.filter(m=>m.active&&m.role==='admin').length),'활성 관리자','shield')+stat('이용 중지',number(members.length-active),'업무 데이터 접근 차단','lock')+'</div>'+
- '<section class="panel"><div class="panel-head"><div><h2>등록된 사용자</h2><p>신규 사용자는 첫 로그인 후 비밀번호를 변경해야 합니다.</p></div></div>'+
+ '<section class="panel"><div class="panel-head"><div><h2>등록된 사용자</h2><p>신규 사용자는 첫 로그인 후 비밀번호를 변경해야 합니다. 이용 중지 계정만 삭제할 수 있으며 업무 기록은 유지됩니다.</p></div></div>'+
  '<div class="table-wrap desktop-table"><table><thead><tr><th>이메일</th><th>권한</th><th>이용 상태</th><th>최근 로그인 (한국 시간)</th><th>관리</th></tr></thead><tbody>'+
  members.map(m=>'<tr><td><strong>'+e(m.email)+'</strong>'+(ownMember(m)?' <span class="muted">(나)</span>':'')+'</td><td>'+roleLabel(m.role)+'</td><td>'+memberBadge(m)+'</td><td>'+e(memberDate(m.last_sign_in_at))+'</td><td>'+memberAction(m)+'</td></tr>').join('')+'</tbody></table></div>'+
  '<div class="mobile-data">'+members.map(m=>'<div class="mobile-card"><div class="mobile-card-head"><strong class="member-email">'+e(m.email)+'</strong>'+memberBadge(m)+'</div><div class="member-detail"><span>'+roleLabel(m.role)+'</span><span>최근 로그인: '+e(memberDate(m.last_sign_in_at))+'</span></div><div class="member-action">'+memberAction(m)+'</div></div>').join('')+'</div></section>';
@@ -290,11 +290,21 @@ function memberModal(id){
  if(id&&(!m||ownMember(m)))return;
  memberEdit=m||{user_id:null,role:'member',active:true};
  $('#memberTitle').textContent=m?'사용자 권한 / 상태 변경':'신규 사용자 추가';
- $('#memberError').textContent='';$('#memberSave').disabled=false;
+ $('#memberError').textContent='';$('#memberSave').disabled=false;$('#memberSave').textContent='저장';$('#memberSave').className='btn primary';
  $('#memberFields').innerHTML='<div class="form-field full"><label for="memberEmail">이메일</label><input id="memberEmail" name="email" type="email" maxlength="254" required '+(m?'readonly value="'+e(m.email)+'"':'autocomplete="off" placeholder="직원 이메일 주소"')+'></div>'+
  '<div class="form-field full"><label for="memberRole">권한</label><select id="memberRole" name="role"><option value="member" '+(memberEdit.role==='member'?'selected':'')+'>일반 사용자</option><option value="admin" '+(memberEdit.role==='admin'?'selected':'')+'>관리자</option></select><small class="muted">관리자는 사용자 관리 및 설비·작업 목록 수정이 가능합니다.</small></div>'+
  (m?'<div class="form-field full"><label for="memberActive">이용 상태</label><select id="memberActive"><option value="true" '+(m.active?'selected':'')+'>이용 중</option><option value="false" '+(!m.active?'selected':'')+'>이용 중지</option></select><small class="muted">이용을 중지해도 기존 업무 기록은 삭제되지 않습니다.</small></div>':
  '<div class="form-field full"><label for="memberPassword">초기 비밀번호</label><input id="memberPassword" type="password" required minlength="12" maxlength="72" autocomplete="new-password" placeholder="12자 이상"></div><div class="form-field full"><label for="memberPasswordAgain">초기 비밀번호 확인</label><input id="memberPasswordAgain" type="password" required minlength="12" maxlength="72" autocomplete="new-password"><small class="muted">초기 비밀번호를 해당 직원에게 안전하게 전달하세요. 첫 로그인 때 새 비밀번호 설정이 필요합니다.</small></div>');
+ $('#memberDialog').showModal();
+}
+function memberDeleteModal(id){
+ if(!state?.user.admin||accountBusy)return;
+ const m=members?.find(x=>x.user_id===id);
+ if(!m||m.active||ownMember(m))return;
+ memberEdit={...m,mode:'delete'};
+ $('#memberTitle').textContent='계정 영구 삭제';
+ $('#memberError').textContent='';$('#memberSave').disabled=false;$('#memberSave').textContent='계정 삭제';$('#memberSave').className='btn danger';
+ $('#memberFields').innerHTML='<div class="form-field full"><div class="delete-notice"><strong>삭제 후에는 계정을 복구할 수 없습니다.</strong><p>로그인 계정과 권한만 삭제됩니다. 작업 일지, 문의·답변, 진척률 및 기타 기존 업무 기록은 유지됩니다.</p></div><label>삭제 대상</label><div class="delete-target">'+e(m.email)+'</div><label for="memberDeleteConfirm">확인용 이메일</label><input id="memberDeleteConfirm" type="email" required maxlength="254" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="위 이메일 주소를 다시 입력"><small class="muted">계속하려면 삭제 대상의 이메일 주소를 직접 입력하세요.</small></div>';
  $('#memberDialog').showModal();
 }
 function closeMemberDialog(){if(!accountBusy){$('#memberDialog').close();$('#memberFields').innerHTML='';memberEdit=null;}}
@@ -303,14 +313,18 @@ $('#memberClose').onclick=closeMemberDialog;
 $('#memberDialog').addEventListener('cancel',event=>{event.preventDefault();closeMemberDialog()});
 $('#memberForm').addEventListener('submit',async event=>{
  event.preventDefault();if(accountBusy||!state?.user.admin||!memberEdit)return;
- const role=$('#memberRole').value,m=memberEdit,btn=$('#memberSave');
+ const m=memberEdit,btn=$('#memberSave'),deleting=m.mode==='delete';
+ const confirmEmail=deleting?$('#memberDeleteConfirm').value.trim():'';
+ if(deleting&&(m.active||ownMember(m)||confirmEmail.toLowerCase()!==m.email.toLowerCase())){$('#memberError').textContent='삭제 대상의 이메일과 정확히 일치해야 합니다.';return}
+ const role=deleting?null:$('#memberRole').value;
  const password=$('#memberPassword')?.value||'';
  if(!m.user_id&&(password!==$('#memberPasswordAgain').value||!validPassword(password))){$('#memberError').textContent='초기 비밀번호는 12자 이상, 72바이트 이하이며 확인 입력과 일치해야 합니다.';return}
  accountBusy=true;btn.disabled=true;$('#memberCancel').disabled=true;$('#memberClose').disabled=true;$('#memberError').textContent='';
  try{
-  if(m.user_id)await request('/rest/v1/rpc/setup_change_member',{p_user_id:m.user_id,p_role:role,p_active:$('#memberActive').value==='true'});
+  if(deleting)await request('/rest/v1/rpc/setup_delete_member',{p_user_id:m.user_id,p_email:confirmEmail});
+  else if(m.user_id)await request('/rest/v1/rpc/setup_change_member',{p_user_id:m.user_id,p_role:role,p_active:$('#memberActive').value==='true'});
   else await request('/functions/v1/setup-create-user',{email:$('#memberEmail').value.trim(),password,role});
-  accountBusy=false;closeMemberDialog();members=null;memberError='';render();showToast(m.user_id?'사용자 정보를 변경했습니다.':'사용자 계정을 등록했습니다.');
+  accountBusy=false;closeMemberDialog();members=null;memberError='';render();showToast(deleting?'계정을 삭제했습니다. 기존 업무 기록은 유지됩니다.':m.user_id?'사용자 정보를 변경했습니다.':'사용자 계정을 등록했습니다.');
  }catch(ex){$('#memberError').textContent=ex.message||'저장하지 못했습니다.';}
  finally{accountBusy=false;btn.disabled=false;$('#memberCancel').disabled=false;$('#memberClose').disabled=false;}
 });
@@ -318,6 +332,7 @@ $('#main').addEventListener('click',event=>{
  const button=event.target.closest('button');if(!button||current!=='Users'||!state?.user.admin)return;
  if(button.hasAttribute('data-member-new'))memberModal();
  else if(button.dataset.memberEdit)memberModal(button.dataset.memberEdit);
+ else if(button.dataset.memberDelete)memberDeleteModal(button.dataset.memberDelete);
  else if(button.hasAttribute('data-user-refresh')){if(!memberLoading){members=null;memberError='';render()}}
 });
 const validPassword=p=>p.length>=12&&new TextEncoder().encode(p).length<=72;
