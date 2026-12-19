@@ -110,7 +110,7 @@ function closeMenu(){$('#sidebar').classList.remove('open');$('#scrim').classLis
 $('#mobileMenu').onclick=()=>{$('#sidebar').classList.toggle('open');$('#scrim').classList.toggle('show')};$('#scrim').onclick=closeMenu;
 $('#refresh').onclick=()=>{load().then(()=>{if(state)showToast('최신 데이터를 불러왔습니다.')})};
 $('#closeDialog').onclick=$('#cancelDialog').onclick=()=>$('#dialog').close();
-window.addEventListener('hashchange',()=>{closeMenu();render();window.scrollTo({top:0})});
+window.addEventListener('hashchange',()=>{if(isAuthCallback()){initAuth();return}closeMenu();render();window.scrollTo({top:0})});
 $('#main').addEventListener('click',ev=>{let b=ev.target.closest('button');if(!b)return;if(b.hasAttribute('data-page-minus')){page--;tableRefresh()}else if(b.hasAttribute('data-page-plus')){page++;tableRefresh()}else if(b.hasAttribute('data-new'))modal(current);else if(b.dataset.edit)modal(current,b.dataset.edit);else if(b.dataset.delete)modal(current,b.dataset.delete,'delete');else if(b.dataset.progress){equipmentId=b.dataset.progress;if(current==='Progress')render();else location.hash='Progress';}else if(b.dataset.action==='retry')load()});
 $('#main').addEventListener('input',ev=>{if(ev.target.id==='search'){search=ev.target.value;page=1;tableRefresh()}});
 $('#main').addEventListener('change',async ev=>{let t=ev.target;if(t.dataset.filter){filters[t.dataset.filter]=t.value;page=1;tableRefresh()}else if(t.id==='equipmentSelect'){equipmentId=t.value;render()}else if(t.dataset.task){t.disabled=true;try{await sendEdit({sheet:'Progress',action:'date',equipmentId,taskId:t.dataset.task,date:t.value})}catch(ex){showToast(ex.message,true);render()}}});
@@ -119,7 +119,7 @@ $('#main').addEventListener('change',async ev=>{let t=ev.target;if(t.dataset.fil
 let session=null,refreshing=null,templateLoaded=false;
 try{session=JSON.parse(sessionStorage.getItem('setup_session')||'null')}catch{}
 function persistSession(value){session=value;try{if(value)sessionStorage.setItem('setup_session',JSON.stringify(value));else sessionStorage.removeItem('setup_session')}catch{}}
-function openLogin(message=''){$('#appShell').hidden=true;$('#loginPanel').hidden=false;$('#loginForm').hidden=false;$('#passwordSetupForm')?.remove();$('#loginError').textContent=message;$('#loginPassword').value='';state=null;templateLoaded=false;SEED=ENTRIES=XML=undefined}
+function openLogin(message=''){$('#appShell').hidden=true;$('#loginPanel').hidden=false;$('#loginForm').hidden=false;$('#passwordSetupForm')?.remove();$('#recoveryCodeForm')?.remove();$('#loginError').textContent=message;$('#loginPassword').value='';state=null;templateLoaded=false;SEED=ENTRIES=XML=undefined}
 async function authRequest(path,body){
   let response=await fetch(SUPABASE_URL+'/auth/v1/'+path,{method:'POST',headers:{apikey:SUPABASE_KEY,'Content-Type':'application/json'},body:JSON.stringify(body)});
   let result=await response.json();if(!response.ok)throw Error(result.msg||result.message||result.error_description||'로그인에 실패했습니다.');
@@ -211,15 +211,41 @@ async function showPasswordSetup(token){
   }catch(ex){$('#setupPasswordError').textContent=ex.message;}finally{btn.disabled=false;const cancel=$('#setupCancel');if(cancel)cancel.disabled=false;}
  });
 }
+// Recovery codes are verified by Supabase, not by the app or its database.
+function openRecoveryCode(){
+ const previousEmail=$('#loginEmail').value;
+ persistSession(null);openLogin();$('#loginForm').hidden=true;
+ const form=document.createElement('form');form.id='recoveryCodeForm';form.className='login-card';
+ form.innerHTML='<div class="login-brand">SET-UP</div><h1>이메일 인증번호 입력</h1><p>관리자가 발송한 비밀번호 재설정 메일의 인증번호를 입력하세요.</p><label for="recoveryEmail">이메일</label><input id="recoveryEmail" type="email" required autocomplete="username"><label for="recoveryCode">6자리 인증번호</label><input id="recoveryCode" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required placeholder="000000"><p class="form-error" id="recoveryError" role="alert"></p><button class="btn primary" type="submit">인증번호 확인</button><button class="btn secondary" type="button" id="recoveryCancel">로그인으로 돌아가기</button>';
+ $('#loginPanel').appendChild(form);$('#recoveryEmail').value=previousEmail;
+ $('#recoveryCancel').onclick=()=>openLogin();
+ form.addEventListener('submit',async event=>{
+  event.preventDefault();
+  const email=$('#recoveryEmail').value.trim(),code=$('#recoveryCode').value.trim(),btn=form.querySelector('button[type="submit"]');
+  if(!/^[0-9]{6}$/.test(code)){$('#recoveryError').textContent='6자리 숫자 인증번호를 입력해 주세요.';return}
+  btn.disabled=true;$('#recoveryCancel').disabled=true;$('#recoveryError').textContent='';
+  try{
+   const verified=await authRequest('verify',{email,token:code,type:'recovery'});
+   const token=verified.access_token||verified.session?.access_token;
+   if(!token)throw Error('인증에 실패했습니다.');
+   form.reset();await showPasswordSetup(token);
+  }catch(ex){
+   const target=$('#recoveryError');if(target)target.textContent='인증번호가 일치하지 않거나 만료되었습니다. 최신 메일의 번호를 확인해 주세요.';
+  }finally{btn.disabled=false;const cancel=$('#recoveryCancel');if(cancel)cancel.disabled=false;}
+ });
+}
+function isAuthCallback(){
+ const p=new URLSearchParams(location.hash.slice(1));return p.has('access_token')||p.has('refresh_token')||p.has('error')||p.has('error_description');
+}
 async function initAuth(){
  const params=new URLSearchParams(location.hash.slice(1));
  const token=params.get('access_token'),type=params.get('type');
- if(token||params.has('refresh_token')||params.has('error')||params.has('error_description')){
-  // Never retain the URL's tokens or send them to logging/analytics services.
+ if(isAuthCallback()){
   history.replaceState(null,'',location.pathname+location.search);
   if(token&&['signup','recovery','invite','email'].includes(type)){await showPasswordSetup(token);return;}
-  openLogin('인증 링크가 만료되었거나 유효하지 않습니다. 관리자에게 새 비밀번호 재설정 메일을 요청하세요.');return;
+  openLogin('인증 링크가 만료되었거나 유효하지 않습니다. 아래 이메일 인증번호 입력을 이용하세요.');return;
  }
  await load();
 }
+$('#openRecoveryCode').onclick=openRecoveryCode;
 initAuth();
