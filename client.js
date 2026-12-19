@@ -4,7 +4,7 @@ const paths={
 const ico=name=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+(paths[name]||paths.file)+'</svg>';
 document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=ico(el.dataset.icon));
 const $=s=>document.querySelector(s), e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const labels={dashboard:'대시보드',Calendar:'일정 관리',Rate:'진척률',Progress:'작업 진행 현황',Work_Log:'작업 일지',Q_A:'문의 / 답변',Equipment:'설비 관리',Work_List:'작업 목록',downloads:'엑셀 다운로드',Sites:'사업장 관리',Users:'사용자 관리',Password:'비밀번호 변경'};
+const labels={dashboard:'대시보드',Calendar:'일정 관리',Issues:'이슈 관리',Rate:'진척률',Progress:'작업 진행 현황',Work_Log:'작업 일지',Q_A:'문의 / 답변',Equipment:'설비 관리',Work_List:'작업 목록',downloads:'엑셀 다운로드',Sites:'사업장 관리',Users:'사용자 관리',Password:'비밀번호 변경'};
 const descriptions={Rate:'설비별 셋업 단계 및 전체 진척률을 확인합니다.',Progress:'설비를 선택하고 세부 작업별 완료일을 기록합니다.',Work_Log:'현장 작업 기록과 예정 작업을 관리합니다.',Q_A:'문의 사항, 답변 및 처리 상태를 관리합니다.',Equipment:'등록된 설비의 기준 정보를 조회하고 관리합니다.',Work_List:'설비 종류에 따른 단위 작업과 세부 작업을 관리합니다.',downloads:'엑셀의 원본 서식과 연동 수식을 유지하여 다운로드합니다.'};
 const cfg={
  Equipment:{fields:[['line','라인',1],['model','설비',1,'models'],['serial','S/N'],['eqid','EQID',1],['unit','호기'],['location','위치'],['delivery','납품일',0,'date']],cols:[['no','순번'],['line','라인'],['model','설비'],['serial','S/N'],['eqid','EQID'],['unit','호기'],['location','위치'],['delivery','납품일']],filters:[['model','전체 설비']]},
@@ -40,7 +40,7 @@ function dashboard(){
  '<section class="panel"><div class="panel-head"><div><h2>전체 작업 달성률</h2><p>원본 Excel 집계 기준</p></div></div><div class="overview"><div class="ring" style="--pct:'+(total?Math.min(100,done/total*100):0)+'%"><div class="ring-label"><strong>'+pct(done,total)+'</strong>진척률</div></div><div class="overview-legend"><div class="legend-item"><span><i class="legend-dot"></i>완료</span><b>'+number(done)+'</b></div><div class="legend-item"><span><i class="legend-dot rest"></i>미완료</span><b>'+number(Math.max(0,total-done))+'</b></div><div class="legend-item"><span>전체</span><b>'+number(total)+'</b></div></div></div><div class="next-action"><strong>'+ (pending.length?e(pending[0].line+' · '+pending[0].model)+' 미완료 작업 확인':'진행 중인 작업이 없습니다.')+'</strong><span>'+(pending.length?e((pending[0].total-pending[0].done)+'개 작업이 남아 있습니다.'):'모든 등록 작업이 완료되었습니다.')+'</span> <a class="text-link" href="#Progress">진행 현황</a></div></section></div>'+
  '<h2 class="section-label">엑셀 서식 다운로드</h2><div class="download-strip">'+mini('Rate','셋업 진척률')+mini('Work_Log','작업 일지')+mini('Q_A','문의 / 답변')+'</div>'+
  '<section class="panel" style="margin-bottom:18px"><div class="panel-head"><div><h2>설비별 진행 현황</h2><p>진척률이 낮은 순서로 표시</p></div><a class="text-link" href="#Rate">전체 설비 보기</a></div>'+rateTable(rateRows,false)+'</section>'+
- '<section class="panel"><div class="panel-head"><div><h2>최근 작업 일지</h2><p>최근 현장 기록</p></div><a class="text-link" href="#Work_Log">전체 보기</a></div>'+recordTable('Work_Log',recent,false)+'</section>';
+ '<section class="panel"><div class="panel-head"><div><h2>최근 작업 일지</h2><p>최근 현장 기록</p></div><a class="text-link" href="#Work_Log">전체 보기</a></div>'+recordTable('Work_Log',recent,false)+'</section>'+issueDashboard();
 }
 function rateTable(rows,all=true){
  const headGroups=state.lists.progressGroups.map(x=>x[0]);
@@ -90,10 +90,11 @@ function render(){
  if(!state)return;let p=decodeURIComponent(location.hash.slice(1))||'dashboard';if(!labels[p]||['Users','Sites'].includes(p)&&!state.user.admin)p='dashboard';if(p!==current){current=p;page=1;search='';filters={}}
  $('#crumb').textContent=labels[p];document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('active',x.dataset.page===p));
  if(scopeSite&&scopeSite!=='__unassigned__'&&!state.sites.some(x=>x.id===scopeSite)){scopeSite='';scopeLine='';}if(scopeLine&&!linesFor(scopeSite).includes(scopeLine))scopeLine='';
- let content=p==='dashboard'?dashboard():p==='Calendar'?calendarPage():p==='Progress'?progressPage():p==='downloads'?downloads():p==='Sites'?siteAdminPage():p==='Users'?usersPage():p==='Password'?passwordPage():recordPage(p);
+ let content=p==='dashboard'?dashboard():p==='Calendar'?calendarPage():p==='Issues'?issuePage():p==='Progress'?progressPage():p==='downloads'?downloads():p==='Sites'?siteAdminPage():p==='Users'?usersPage():p==='Password'?passwordPage():recordPage(p);
  $('#main').innerHTML=(scopePages.includes(p)||['downloads','Work_List'].includes(p))?scopeBar()+content:content;
  if(p==='Users'&&members===null&&!memberError&&!memberLoading)loadMembers();
  if(p==='Calendar')calendarEnsureLoad();
+ if(p==='dashboard'||p==='Issues')issueEnsureLoad();
 }
 function tableRefresh(){const target=$('#tableResults');if(target){target.innerHTML=pageRows(current);$('#rowCount').textContent=filtered(current).length+'개 항목'}}
 const today=()=>new Date(Date.now()+9*3600000).toISOString().slice(0,10);
@@ -127,7 +128,7 @@ $('#main').addEventListener('change',async ev=>{let t=ev.target;if(t.dataset.fil
 let session=null,refreshing=null,templateLoaded=false;
 try{session=JSON.parse(sessionStorage.getItem('setup_session')||'null')}catch{}
 function persistSession(value){session=value;try{if(value)sessionStorage.setItem('setup_session',JSON.stringify(value));else sessionStorage.removeItem('setup_session')}catch{}}
-function openLogin(message=''){calendarClear();scopeSite='';scopeLine='';siteEditId='';closeMenu();$('#firstPasswordForm')?.remove();if($('#memberDialog').open)$('#memberDialog').close();$('#memberFields').innerHTML='';memberEdit=null;members=null;memberError='';accountStatus=null;$('#main').innerHTML='';$('#appShell').hidden=true;$('#loginPanel').hidden=false;$('#loginForm').hidden=false;$('#passwordSetupForm')?.remove();$('#recoveryCodeForm')?.remove();$('#loginError').textContent=message;$('#loginPassword').value='';state=null;templateLoaded=false;SEED=ENTRIES=XML=undefined}
+function openLogin(message=''){calendarClear();issueClear();scopeSite='';scopeLine='';siteEditId='';closeMenu();$('#firstPasswordForm')?.remove();if($('#memberDialog').open)$('#memberDialog').close();$('#memberFields').innerHTML='';memberEdit=null;members=null;memberError='';accountStatus=null;$('#main').innerHTML='';$('#appShell').hidden=true;$('#loginPanel').hidden=false;$('#loginForm').hidden=false;$('#passwordSetupForm')?.remove();$('#recoveryCodeForm')?.remove();$('#loginError').textContent=message;$('#loginPassword').value='';state=null;templateLoaded=false;SEED=ENTRIES=XML=undefined}
 async function authRequest(path,body){
   let response=await fetch(SUPABASE_URL+'/auth/v1/'+path,{method:'POST',headers:{apikey:SUPABASE_KEY,'Content-Type':'application/json'},body:JSON.stringify(body)});
   let result=await response.json();if(!response.ok)throw Error(result.msg||result.message||result.error_description||'로그인에 실패했습니다.');
@@ -154,7 +155,7 @@ async function load(){
  if(!info.active){persistSession(null);openLogin('이용할 수 없는 계정입니다. 관리자에게 문의하세요.');return}
  if(info.password_change_required){showFirstPassword(info);return}
  accountStatus=info;
- let s=normalize(await request('/rest/v1/rpc/setup_load',{}));$('#loginPanel').hidden=true;$('#appShell').hidden=false;setState(s);if(current==='Calendar')calendarResetData();if(current==='Users'&&s.user.admin&&!accountBusy){members=null;memberError='';}render()}
+ let s=normalize(await request('/rest/v1/rpc/setup_load',{}));$('#loginPanel').hidden=true;$('#appShell').hidden=false;setState(s);issueInvalidate();if(current==='Calendar')calendarResetData();if(current==='Users'&&s.user.admin&&!accountBusy){members=null;memberError='';}render()}
  catch(ex){openLogin(ex.message||'서버 연결을 확인해 주세요.');persistSession(null)}
 }
 async function sendEdit(b){
@@ -200,7 +201,7 @@ document.addEventListener('click',async ev=>{
   showToast('엑셀 파일이 준비되었습니다.');
  }catch(ex){showToast(ex.message,true)}finally{link.removeAttribute('aria-busy')}
 });
-window.addEventListener('focus',()=>{if(session&&state&&!busy&&!accountBusy&&!$('#dialog').open&&!$('#memberDialog').open&&!$('#calendarDialog').open&&current!=='Password')load()});
+window.addEventListener('focus',()=>{if(session&&state&&!busy&&!accountBusy&&!$('#dialog').open&&!$('#memberDialog').open&&!$('#calendarDialog').open&&!$('#issueDialog').open&&!issueSaving&&current!=='Password')load()});
 if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
 // Handle Supabase's email confirmation / recovery redirect. Keep the temporary
 // token in memory only, and remove credentials from the visible address immediately.
@@ -401,7 +402,7 @@ $('#main').addEventListener('submit',event=>{if(event.target.id==='accountPasswo
 
 // Business-site scope is independent of Excel row content.
 let scopeSite='',scopeLine='',siteEditId='',siteBusy=false;
-const scopePages=['dashboard','Rate','Progress','Work_Log','Q_A','Equipment'];
+const scopePages=['dashboard','Issues','Rate','Progress','Work_Log','Q_A','Equipment'];
 const siteSheet=s=>s==='Rate'||s==='Progress'?'Equipment':s;
 const assignment=(s,id)=>Object.hasOwn(state?.site_assignments?.[siteSheet(s)]||{},id)?state.site_assignments[siteSheet(s)][id]:{};
 const rowSite=(s,r)=>assignment(s,r.id).site_id||'';
@@ -412,14 +413,16 @@ const siteMatch=(s,r,site=scopeSite)=>!site||(site==='__unassigned__'?!rowSite(s
 const scopeMatch=(s,r)=>!hasSiteScope(s)||(siteMatch(s,r)&&(!scopeLine||rowLine(s,r)===scopeLine));
 function scopeRows(s,rows){return rows.filter(r=>scopeMatch(s,r))}
 function linesFor(site){
- return [...new Set(['Equipment','Work_Log','Q_A'].flatMap(s=>(state.data[s]||[]).filter(r=>siteMatch(s,r,site)).map(r=>rowLine(s,r))).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko'));
+ const lines=['Equipment','Work_Log','Q_A'].flatMap(s=>(state.data[s]||[]).filter(r=>siteMatch(s,r,site)).map(r=>rowLine(s,r)));
+ if(['dashboard','Issues'].includes(current))lines.push(...issueRows.filter(r=>issueInScope(r,site,'')).map(r=>r.line));
+ return [...new Set(lines.filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko'));
 }
 function businessOptions(selected,includeAll=false){
  return (includeAll?'<option value="">전체 사업장</option><option value="__unassigned__" '+(selected==='__unassigned__'?'selected':'')+'>미지정</option>':'<option value="">미지정</option>')+(state?.sites||[]).map(x=>'<option value="'+e(x.id)+'" '+(selected===x.id?'selected':'')+'>'+e(x.name)+'</option>').join('');
 }
 function scopeBar(){
  const lines=linesFor(scopeSite);
- return '<section class="scope-bar"><div class="scope-field"><label for="scopeSite">사업장</label><select id="scopeSite">'+businessOptions(scopeSite,true)+'</select></div><div class="scope-field"><label for="scopeLine">라인</label><select id="scopeLine"><option value="">전체 라인</option>'+lines.map(x=>'<option value="'+e(x)+'" '+(x===scopeLine?'selected':'')+'>'+e(x)+'</option>').join('')+'</select></div><span class="scope-note">엑셀 다운로드에 선택한 사업장·라인이 적용됩니다.</span></section>';
+ return '<section class="scope-bar"><div class="scope-field"><label for="scopeSite">사업장</label><select id="scopeSite">'+businessOptions(scopeSite,true)+'</select></div><div class="scope-field"><label for="scopeLine">라인</label><select id="scopeLine"><option value="">전체 라인</option>'+lines.map(x=>'<option value="'+e(x)+'" '+(x===scopeLine?'selected':'')+'>'+e(x)+'</option>').join('')+'</select></div><span class="scope-note">'+(current==='Issues'?'선택한 사업장·라인의 이슈만 표시됩니다.':'엑셀 다운로드에 선택한 사업장·라인이 적용됩니다.')+'</span></section>';
 }
 function siteAdminPage(){
  const sites=state.sites||[];
@@ -447,7 +450,7 @@ $('#main').addEventListener('change',event=>{
  if(t.id==='scopeSite'||t.id==='scopeLine'){
   if(t.id==='scopeSite'){scopeSite=t.value;scopeLine='';}
   else scopeLine=t.value;
-  page=1;filters={};search='';render();
+  page=1;filters={};search='';issueResetFilters();render();
  }
 });
 $('#main').addEventListener('click',event=>{
@@ -478,4 +481,5 @@ $('#main').addEventListener('submit',async event=>{
 
 $('#openRecoveryCode').onclick=openRecoveryCode;
 calendarInit();
+issueInit();
 initAuth();
