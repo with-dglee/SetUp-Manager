@@ -14,7 +14,8 @@ const cfg={
 };
 let state=null,current='dashboard',search='',filters={},page=1,equipmentId='',toastTimer,editing=null, busy=false;
 const number=n=>Number(n).toLocaleString('ko-KR');
-const pct=(d,t)=>t?Math.round(d/t*100)+'%':'—';
+// Show two decimal places consistently, and never show 100% before completion.
+const pct=(d,t)=>t?(d<t?Math.min(99.99,d/t*100):d/t*100).toFixed(2)+'%':'—';
 const pbar=(d,t)=>'<div class="progress-track"><span class="progress-fill '+(d<t?'incomplete':'')+'" style="width:'+Math.min(100,t?d/t*100:0)+'%"></span></div>';
 const down=(s,cls='secondary',label='엑셀 다운로드')=>'<a class="btn '+cls+'" href="#" data-export="'+e(s)+'">'+ico('download')+e(label)+'</a>';
 const status=(v)=>'<span class="status '+(v==='완료'?'':v==='개발 中'||v==='진행 중'||v==='진행중'?'pending':'neutral')+'">'+e(v||'미정')+'</span>';
