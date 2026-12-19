@@ -9,3 +9,6 @@
 
 /* Disabled-account deletion actions and confirmation. */
 .member-buttons{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.member-buttons .btn{white-space:nowrap}.delete-notice{background:#fff3f2;border:1px solid #f3d2cf;border-radius:10px;padding:13px;color:#8f2933;font-size:14px;line-height:1.55}.delete-notice p{margin:5px 0 0;color:#694047}.delete-target{font-weight:700;overflow-wrap:anywhere;padding:9px 0}.member-buttons .btn.danger:hover,.dialog-footer .btn.danger:hover{background:#fff1f1}@media(max-width:620px){.member-buttons{width:100%}.member-buttons .btn{flex:1;justify-content:center;min-height:44px}}
+
+/* Author labels and administrator-managed nicknames. */
+.task-author{display:block;font-size:11px;color:var(--muted);overflow-wrap:anywhere;margin-top:2px}.task-name{min-width:0;overflow-wrap:anywhere}.member-nick{max-width:160px;overflow-wrap:anywhere}.user-meta strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.member-buttons{min-width:90px}@media(max-width:620px){.member-buttons .btn{flex:1 1 auto}.member-buttons .muted{align-self:center}.task-author{font-size:11px}}

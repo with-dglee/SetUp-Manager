@@ -9,8 +9,8 @@ const descriptions={Rate:'설비별 셋업 단계 및 전체 진척률을 확인
 const cfg={
  Equipment:{fields:[['line','라인',1],['model','설비',1,'models'],['serial','S/N'],['eqid','EQID',1],['unit','호기'],['location','위치'],['delivery','납품일',0,'date']],cols:[['no','순번'],['line','라인'],['model','설비'],['serial','S/N'],['eqid','EQID'],['unit','호기'],['location','위치'],['delivery','납품일']],filters:[['model','전체 설비']]},
  Work_List:{fields:[['model','설비',1,'models'],['group','단위 작업',1,'groups'],['task','세부 작업',1,'textarea'],['code','작업코드',1]],cols:[['model','설비'],['group','단위 작업'],['task','세부 작업'],['code','작업코드'],['key','연동키']],filters:[['model','전체 설비'],['group','전체 단위 작업']]},
- Work_Log:{fields:[['date','일자',1,'date'],['line','라인',1],['model','설비',1,'models'],['content','작업 내용',1,'textarea'],['next','예정 작업',0,'textarea'],['note','비고',0,'textarea']],cols:[['date','일자'],['line','라인'],['model','설비'],['content','작업 내용'],['next','예정 작업'],['note','비고']],filters:[['model','전체 설비'],['line','전체 라인']]},
- Q_A:{fields:[['date','문의일',1,'date'],['person','담당자'],['model','설비',1,'models'],['question','문의사항',1,'textarea'],['answer','답변 내용',0,'textarea'],['status','처리 상태',1,'status']],cols:[['no','순번'],['date','문의일'],['person','담당자'],['model','설비'],['question','문의사항'],['answer','답변 내용'],['status','처리 상태']],filters:[['model','전체 설비'],['status','전체 상태']]}
+ Work_Log:{fields:[['date','일자',1,'date'],['line','라인',1],['model','설비',1,'models'],['content','작업 내용',1,'textarea'],['next','예정 작업',0,'textarea'],['note','비고',0,'textarea']],cols:[['date','일자'],['line','라인'],['model','설비'],['content','작업 내용'],['next','예정 작업'],['note','비고'],['created_by','작성자'],['updated_by','최종 수정자']],filters:[['model','전체 설비'],['line','전체 라인']]},
+ Q_A:{fields:[['date','문의일',1,'date'],['person','담당자'],['model','설비',1,'models'],['question','문의사항',1,'textarea'],['answer','답변 내용',0,'textarea'],['status','처리 상태',1,'status']],cols:[['no','순번'],['date','문의일'],['person','담당자'],['model','설비'],['question','문의사항'],['answer','답변 내용'],['status','처리 상태'],['created_by','문의 작성자'],['answer_by','답변 작성자'],['updated_by','최종 수정자']],filters:[['model','전체 설비'],['status','전체 상태']]}
 };
 let state=null,current='dashboard',search='',filters={},page=1,equipmentId='',toastTimer,editing=null, busy=false;
 const number=n=>Number(n).toLocaleString('ko-KR');
@@ -23,7 +23,7 @@ const models=()=>[...new Set([...state.lists.models,...state.data.Equipment.map(
 const adminOnly=s=>s==='Equipment'||s==='Work_List';
 const canEdit=s=>!adminOnly(s)||state.user.admin;
 function showToast(msg,error=false){let t=$('#toast');t.textContent=msg;t.className='toast show'+(error?' error':'');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.className='toast',3500)}
-function setState(s){state=s;$('#adminNav').hidden=!s.user.admin;if(!s.user.admin){members=null;memberError='';}$('#userEmail').textContent=s.user.email||'ChatGPT 사용자';$('#userInitial').textContent=(s.user.email||'S')[0].toUpperCase();$('#userRole').textContent=s.user.admin?'관리자':'일반 사용자';$('#rolePill').className='role-pill'+(s.user.admin?' admin':'');$('#rolePill').innerHTML=ico(s.user.admin?'shield':'lock')+(s.user.admin?' 관리자':' 일반 사용자');$('#sync').innerHTML='<i></i> '+(s.updated_at?'동기화 완료':'원본 데이터 연결');}
+function setState(s){state=s;$('#adminNav').hidden=!s.user.admin;if(!s.user.admin){members=null;memberError='';}$('#userEmail').textContent=s.user.email||'ChatGPT 사용자';$('#userInitial').textContent=(s.user.nickname||s.user.email||'S')[0].toUpperCase();$('#userRole').textContent=(s.user.nickname?s.user.nickname+' · ':'')+(s.user.admin?'관리자':'일반 사용자');$('#userRole').title=$('#userRole').textContent;$('#rolePill').className='role-pill'+(s.user.admin?' admin':'');$('#rolePill').innerHTML=ico(s.user.admin?'shield':'lock')+(s.user.admin?' 관리자':' 일반 사용자');$('#sync').innerHTML='<i></i> '+(s.updated_at?'동기화 완료':'원본 데이터 연결');}
 function header(title,desc,actions='',tag=''){return '<div class="page-header"><div>'+(tag?'<div class="eyebrow">'+e(tag)+'</div>':'')+'<h1>'+e(title)+'</h1><p>'+e(desc)+'</p></div>'+(actions?'<div class="button-row">'+actions+'</div>':'')+'</div>'}
 function stat(label,value,foot,icon){return '<div class="stat"><div class="stat-top">'+e(label)+'<span class="stat-icon">'+ico(icon)+'</span></div><div class="stat-value">'+value+'</div><div class="stat-foot">'+foot+'</div></div>'}
 function mini(name,title){return '<a class="download-mini" href="#" data-export="'+e(name)+'"><span class="file-icon">'+ico('file')+'</span><span><strong>'+name+'</strong><small>'+title+' · .xlsx</small></span><span class="download-end">'+ico('download')+'</span></a>'}
@@ -48,21 +48,23 @@ function rateTable(rows,all=true){
  const cards='<div class="mobile-data">'+rows.map(r=>'<article class="mobile-card"><div class="mobile-card-head"><div><strong>'+e(r.line)+' · '+e(r.model)+'</strong><small>EQID '+e(r.eqid)+' · '+e(r.unit)+'호기</small></div>'+status(r.total&&r.done===r.total?'완료':'진행 중')+'</div><div class="progress-cell">'+pbar(r.done,r.total)+'<b>'+pct(r.done,r.total)+'</b></div>'+(all?'<dl>'+r.counts.map(x=>'<dt>'+e(x.group)+'</dt><dd>'+x.done+' / '+x.total+'</dd>').join('')+'</dl>':'')+'<div class="actions"><button class="action-btn" data-progress="'+e(r.id)+'">세부 작업 보기</button></div></article>').join('')+'</div>';
  return rows.length?table+cards:'<div class="empty">표시할 설비가 없습니다.</div>';
 }
-function recordValue(s,r,k){if(k==='key'){let before=state.data.Work_List.filter(x=>x.model===r.model&&x.group===r.group&&x.slot<=r.slot).length;return r.model+'|'+r.group+'|'+before;}return r[k]||'—'}
+const authorKeys=['created_by','updated_by','answer_by'];
+const authorInfo=(s,id)=>Object.hasOwn(state?.authors?.[s]||{},id)?state.authors[s][id]:{};
+function recordValue(s,r,k){if(authorKeys.includes(k)){if(k==='answer_by'&&!String(r.answer||'').trim())return '—';return authorInfo(s,r.id)[k]||'미기록';}if(k==='key'){let before=state.data.Work_List.filter(x=>x.model===r.model&&x.group===r.group&&x.slot<=r.slot).length;return r.model+'|'+r.group+'|'+before;}return r[k]||'—'}
 function recordTable(s,rows,actions=true){
  let cols=cfg[s].cols,edit=actions&&canEdit(s);
- if(!actions&&s==='Work_Log')cols=cols.filter(([k])=>['date','line','model','content'].includes(k));
+ if(!actions&&s==='Work_Log')cols=cols.filter(([k])=>['date','line','model','content','created_by'].includes(k));
  let titleKey=s==='Equipment'?'model':s==='Work_List'?'task':s==='Work_Log'?'model':'question';
  const cell=(r,k)=>k==='status'?status(r[k]):e(recordValue(s,r,k));
  const buttons=r=>'<button class="action-btn" data-edit="'+e(r.id)+'">'+ico('edit')+' 수정</button> <button class="action-btn" data-delete="'+e(r.id)+'" aria-label="삭제">'+ico('trash')+'</button>';
- return rows.length?'<div class="table-wrap desktop-table"><table><thead><tr>'+cols.map(([k,label])=>'<th>'+e(label)+'</th>').join('')+(edit?'<th>관리</th>':'')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+cols.map(([k])=>'<td'+(['content','next','note','question','answer','task'].includes(k)?' class="wrap-cell"':'')+'>'+cell(r,k)+'</td>').join('')+(edit?'<td>'+buttons(r)+'</td>':'')+'</tr>').join('')+'</tbody></table></div><div class="mobile-data">'+rows.map(r=>'<article class="mobile-card"><div class="mobile-card-head"><div><strong>'+e(r[titleKey])+'</strong><small>'+e(s==='Equipment'?r.line+' · EQID '+r.eqid:s==='Work_List'?r.model+' · '+r.group:s==='Work_Log'?r.date+' · '+r.line:r.date+' · '+r.model)+'</small></div>'+(r.status?status(r.status):'')+'</div><dl>'+cols.filter(([k])=>k!==titleKey&&k!=='status').map(([k,label])=>'<dt>'+e(label)+'</dt><dd>'+cell(r,k)+'</dd>').join('')+'</dl>'+(edit?'<div class="actions">'+buttons(r)+'</div>':'')+'</article>').join('')+'</div>':'<div class="empty">검색 조건에 맞는 항목이 없습니다.</div>';
+ return rows.length?'<div class="table-wrap desktop-table"><table><thead><tr>'+cols.map(([k,label])=>'<th>'+e(label)+'</th>').join('')+(edit?'<th>관리</th>':'')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+cols.map(([k])=>'<td'+(['content','next','note','question','answer','task','created_by','updated_by','answer_by'].includes(k)?' class="wrap-cell"':'')+'>'+cell(r,k)+'</td>').join('')+(edit?'<td>'+buttons(r)+'</td>':'')+'</tr>').join('')+'</tbody></table></div><div class="mobile-data">'+rows.map(r=>'<article class="mobile-card"><div class="mobile-card-head"><div><strong>'+e(r[titleKey])+'</strong><small>'+e(s==='Equipment'?r.line+' · EQID '+r.eqid:s==='Work_List'?r.model+' · '+r.group:s==='Work_Log'?r.date+' · '+r.line:r.date+' · '+r.model)+'</small></div>'+(r.status?status(r.status):'')+'</div><dl>'+cols.filter(([k])=>k!==titleKey&&k!=='status').map(([k,label])=>'<dt>'+e(label)+'</dt><dd>'+cell(r,k)+'</dd>').join('')+'</dl>'+(edit?'<div class="actions">'+buttons(r)+'</div>':'')+'</article>').join('')+'</div>':'<div class="empty">검색 조건에 맞는 항목이 없습니다.</div>';
 }
 function toolbar(s,rows){
  let filterKeys=s==='Rate'?[['model','전체 설비'],['status','전체 상태']]:cfg[s].filters;
  let list=s==='Rate'?state.rates:state.data[s];
  return '<div class="toolbar"><div class="toolbar-left"><div class="search">'+ico('search')+'<input id="search" type="search" autocomplete="off" placeholder="검색어를 입력하세요" value="'+e(search)+'" aria-label="검색"></div>'+filterKeys.map(([key,label])=>'<select data-filter="'+key+'" aria-label="'+e(label)+'"><option value="">'+e(label)+'</option>'+[...new Set(list.map(r=>key==='status'&&s==='Rate'?r.done===r.total&&r.total?'완료':'진행 중':r[key]).filter(Boolean))].sort().map(v=>'<option value="'+e(v)+'" '+(filters[key]===v?'selected':'')+'>'+e(v)+'</option>').join('')+'</select>').join('')+'</div><span class="table-meta" id="rowCount">'+rows.length+'개 항목</span></div>';
 }
-function filtered(s){const list=s==='Rate'?state.rates:state.data[s];const query=search.trim().toLowerCase();let rows=list.filter(r=>(!query||Object.values(r).some(v=>String(v).toLowerCase().includes(query)))&&Object.entries(filters).every(([k,v])=>!v||(k==='status'&&s==='Rate'?(r.done===r.total&&r.total?'완료':'진행 중')===v:r[k]===v)));
+function filtered(s){const list=s==='Rate'?state.rates:state.data[s];const query=search.trim().toLowerCase();let rows=list.filter(r=>(!query||[...Object.values(r),...Object.values(authorInfo(s,r.id))].some(v=>String(v).toLowerCase().includes(query)))&&Object.entries(filters).every(([k,v])=>!v||(k==='status'&&s==='Rate'?(r.done===r.total&&r.total?'완료':'진행 중')===v:r[k]===v)));
  if(s==='Work_Log'||s==='Q_A')rows=[...rows].sort((a,b)=>b.date.localeCompare(a.date)||b.slot-a.slot);
  return rows;
 }
@@ -77,10 +79,11 @@ function recordPage(s){
  (adminOnly(s)?'<div class="info-banner">'+ico('lock')+(readOnly?'일반 사용자는 열람과 다운로드만 할 수 있습니다. 수정은 관리자 권한이 필요합니다.':'관리자 권한으로 기준 정보를 수정할 수 있습니다. 변경 사항은 서버 및 엑셀 다운로드에 반영됩니다.')+'</div>':'')+
  '<section class="panel">'+toolbar(s,filtered(s))+'<div id="tableResults">'+pageRows(s)+'</div></section>';
 }
+function progressAuthor(key){const a=authorInfo('Progress',key);const name=a.updated_by||(state.data.Progress[key]?'미기록':'');return name?'<small class="task-author">최종 변경자: '+e(name)+'</small>':'';}
 function progressPage(){
  let eq=state.data.Equipment.find(x=>x.id===equipmentId)||state.data.Equipment[0];if(eq)equipmentId=eq.id;let rate=state.rates.find(r=>r.id===eq?.id);
  return header(labels.Progress,descriptions.Progress,down('Progress'),'PROGRESS')+
- (!eq?'<div class="panel empty">등록된 설비가 없습니다.</div>':'<section class="panel"><div class="task-selection"><strong>설비 선택</strong><select class="select-control" id="equipmentSelect">'+state.data.Equipment.map(x=>'<option value="'+e(x.id)+'" '+(eq.id===x.id?'selected':'')+'>'+e(x.line+' · '+x.model+' · '+x.eqid)+'</option>').join('')+'</select><span class="muted">'+rate.done+' / '+rate.total+' 완료 · '+pct(rate.done,rate.total)+'</span><div class="progress-track" style="flex:1;min-width:80px">'+pbar(rate.done,rate.total)+'</div></div></section><div class="task-grid">'+state.lists.progressGroups.map(([group,first,cap],i)=>{let tasks=state.data.Work_List.filter(x=>x.model===eq.model&&x.group===group);let count=rate.counts[i];return '<section class="panel task-group"><h3>'+e(group)+'</h3><div class="task-summary">'+count.done+' / '+count.total+' 완료 · '+pct(count.done,count.total)+'</div>'+tasks.map(t=>'<div class="task-item"><span class="task-name">'+e(t.task)+'</span><input type="date" aria-label="'+e(t.task)+' 완료일" value="'+e(state.data.Progress[eq.id+'|'+t.id]||'')+'" data-task="'+e(t.id)+'"></div>').join('')+Array.from({length:cap-tasks.length},(_,j)=>first+tasks.length+j).filter(row=>state.data.Progress[eq.id+'|blank:'+row]).map(row=>'<div class="task-item"><span class="task-name" style="color:#a96114">원본 빈 작업행 '+row+' (확인 필요)</span><input type="date" aria-label="빈 작업행 '+row+' 완료일" value="'+e(state.data.Progress[eq.id+'|blank:'+row])+'" data-task="blank:'+row+'"></div>').join('')+(!tasks.length?'<div class="empty">등록된 작업 없음</div>':'')+'</section>'}).join('')+'</div>');
+ (!eq?'<div class="panel empty">등록된 설비가 없습니다.</div>':'<section class="panel"><div class="task-selection"><strong>설비 선택</strong><select class="select-control" id="equipmentSelect">'+state.data.Equipment.map(x=>'<option value="'+e(x.id)+'" '+(eq.id===x.id?'selected':'')+'>'+e(x.line+' · '+x.model+' · '+x.eqid)+'</option>').join('')+'</select><span class="muted">'+rate.done+' / '+rate.total+' 완료 · '+pct(rate.done,rate.total)+'</span><div class="progress-track" style="flex:1;min-width:80px">'+pbar(rate.done,rate.total)+'</div></div></section><div class="task-grid">'+state.lists.progressGroups.map(([group,first,cap],i)=>{let tasks=state.data.Work_List.filter(x=>x.model===eq.model&&x.group===group);let count=rate.counts[i];return '<section class="panel task-group"><h3>'+e(group)+'</h3><div class="task-summary">'+count.done+' / '+count.total+' 완료 · '+pct(count.done,count.total)+'</div>'+tasks.map(t=>'<div class="task-item"><span class="task-name">'+e(t.task)+progressAuthor(eq.id+'|'+t.id)+'</span><input type="date" aria-label="'+e(t.task)+' 완료일" value="'+e(state.data.Progress[eq.id+'|'+t.id]||'')+'" data-task="'+e(t.id)+'"></div>').join('')+Array.from({length:cap-tasks.length},(_,j)=>first+tasks.length+j).filter(row=>state.data.Progress[eq.id+'|blank:'+row]).map(row=>'<div class="task-item"><span class="task-name" style="color:#a96114">원본 빈 작업행 '+row+' (확인 필요)'+progressAuthor(eq.id+'|blank:'+row)+'</span><input type="date" aria-label="빈 작업행 '+row+' 완료일" value="'+e(state.data.Progress[eq.id+'|blank:'+row])+'" data-task="blank:'+row+'"></div>').join('')+(!tasks.length?'<div class="empty">등록된 작업 없음</div>':'')+'</section>'}).join('')+'</div>');
 }
 function downloads(){return header(labels.downloads,descriptions.downloads,'','EXCEL EXPORT')+'<div class="info-banner">'+ico('info')+'각 파일은 선택한 시트로 열리며, 다른 시트를 참조하는 수식과 셀 서식·인쇄 설정을 유지하기 위해 전체 통합문서 형태로 제공됩니다.</div><div class="download-page">'+[['Rate','진척률','설비별 단계별 진척률 및 셋업 요약'],['Work_Log','작업 일지','작업일, 작업 내용, 예정 작업 및 비고'],['Q_A','문의 / 답변','문의 사항, 답변, 담당자 및 처리 상태'],['Progress','작업 진행 현황','설비별 세부 작업 및 완료일'],['Equipment','설비 기준 정보','라인, 설비, EQID 및 납품일'],['Work_List','작업 목록','설비별 단위 작업, 세부 작업 및 연동키']].map(([s,title,d])=>'<section class="download-card"><span class="file-icon">'+ico('file')+'</span><h2>'+s+'</h2><strong>'+title+'</strong><p>'+d+'</p>'+down(s,'secondary','다운로드 (.xlsx)')+'</section>').join('')+'</div>'}
 function render(){
@@ -260,7 +263,7 @@ const memberStatus=m=>m.active?m.password_change_required?'비밀번호 변경 �
 const memberBadge=m=>'<span class="status '+(!m.active?'neutral':m.password_change_required?'pending':'')+'">'+memberStatus(m)+'</span>';
 const memberDate=v=>v?new Date(v).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}):'—';
 const ownMember=m=>m.user_id===accountStatus?.user_id;
-const memberAction=m=>ownMember(m)?'<span class="muted">내 계정</span>':'<div class="member-buttons"><button class="btn secondary small" data-member-edit="'+e(m.user_id)+'">관리</button>'+(!m.active?'<button class="btn danger small" data-member-delete="'+e(m.user_id)+'">'+ico('trash')+'계정 삭제</button>':'')+'</div>';
+const memberAction=m=>'<div class="member-buttons"><button class="btn secondary small" data-member-nickname="'+e(m.user_id)+'">닉네임 설정</button>'+(ownMember(m)?'<span class="muted">내 계정</span>':'<button class="btn secondary small" data-member-edit="'+e(m.user_id)+'">관리</button>'+(!m.active?'<button class="btn danger small" data-member-delete="'+e(m.user_id)+'">'+ico('trash')+'계정 삭제</button>':''))+'</div>';
 function usersPage(){
  if(!state?.user.admin)return header('접근 권한 없음','관리자만 사용자 계정을 관리할 수 있습니다.');
  const action='<button class="btn secondary" data-user-refresh>'+ico('refresh')+'새로고침</button><button class="btn primary" data-member-new>'+ico('plus')+'사용자 추가</button>';
@@ -269,10 +272,10 @@ function usersPage(){
  if(members===null)return head+'<section class="panel user-message">사용자 목록을 불러오는 중입니다.</section>';
  const active=members.filter(m=>m.active).length;
  return head+'<div class="stats user-stats">'+stat('전체 사용자',number(members.length),'등록 계정','list')+stat('이용 중',number(active),'활성 계정','check')+stat('관리자',number(members.filter(m=>m.active&&m.role==='admin').length),'활성 관리자','shield')+stat('이용 중지',number(members.length-active),'업무 데이터 접근 차단','lock')+'</div>'+
- '<section class="panel"><div class="panel-head"><div><h2>등록된 사용자</h2><p>신규 사용자는 첫 로그인 후 비밀번호를 변경해야 합니다. 이용 중지 계정만 삭제할 수 있으며 업무 기록은 유지됩니다.</p></div></div>'+
- '<div class="table-wrap desktop-table"><table><thead><tr><th>이메일</th><th>권한</th><th>이용 상태</th><th>최근 로그인 (한국 시간)</th><th>관리</th></tr></thead><tbody>'+
- members.map(m=>'<tr><td><strong>'+e(m.email)+'</strong>'+(ownMember(m)?' <span class="muted">(나)</span>':'')+'</td><td>'+roleLabel(m.role)+'</td><td>'+memberBadge(m)+'</td><td>'+e(memberDate(m.last_sign_in_at))+'</td><td>'+memberAction(m)+'</td></tr>').join('')+'</tbody></table></div>'+
- '<div class="mobile-data">'+members.map(m=>'<div class="mobile-card"><div class="mobile-card-head"><strong class="member-email">'+e(m.email)+'</strong>'+memberBadge(m)+'</div><div class="member-detail"><span>'+roleLabel(m.role)+'</span><span>최근 로그인: '+e(memberDate(m.last_sign_in_at))+'</span></div><div class="member-action">'+memberAction(m)+'</div></div>').join('')+'</div></section>';
+ '<section class="panel"><div class="panel-head"><div><h2>등록된 사용자</h2><p>닉네임은 관리자가 지정합니다. 미설정 계정은 업무 작성자에 이메일이 표시됩니다. 이용 중지 계정만 삭제할 수 있습니다.</p></div></div>'+
+ '<div class="table-wrap desktop-table"><table><thead><tr><th>이메일</th><th>닉네임</th><th>권한</th><th>이용 상태</th><th>최근 로그인 (한국 시간)</th><th>관리</th></tr></thead><tbody>'+
+ members.map(m=>'<tr><td><strong>'+e(m.email)+'</strong>'+(ownMember(m)?' <span class="muted">(나)</span>':'')+'</td><td class="member-nick">'+(m.nickname?e(m.nickname):'<span class="muted">미설정</span>')+'</td><td>'+roleLabel(m.role)+'</td><td>'+memberBadge(m)+'</td><td>'+e(memberDate(m.last_sign_in_at))+'</td><td>'+memberAction(m)+'</td></tr>').join('')+'</tbody></table></div>'+
+ '<div class="mobile-data">'+members.map(m=>'<div class="mobile-card"><div class="mobile-card-head"><strong class="member-email">'+e(m.email)+'</strong>'+memberBadge(m)+'</div><div class="member-detail"><span>닉네임: '+e(m.nickname||'미설정')+'</span><span>'+roleLabel(m.role)+'</span><span>최근 로그인: '+e(memberDate(m.last_sign_in_at))+'</span></div><div class="member-action">'+memberAction(m)+'</div></div>').join('')+'</div></section>';
 }
 async function loadMembers(){
  if(!state?.user.admin||memberLoading)return;
@@ -297,6 +300,14 @@ function memberModal(id){
  '<div class="form-field full"><label for="memberPassword">초기 비밀번호</label><input id="memberPassword" type="password" required minlength="12" maxlength="72" autocomplete="new-password" placeholder="12자 이상"></div><div class="form-field full"><label for="memberPasswordAgain">초기 비밀번호 확인</label><input id="memberPasswordAgain" type="password" required minlength="12" maxlength="72" autocomplete="new-password"><small class="muted">초기 비밀번호를 해당 직원에게 안전하게 전달하세요. 첫 로그인 때 새 비밀번호 설정이 필요합니다.</small></div>');
  $('#memberDialog').showModal();
 }
+function memberNicknameModal(id){
+ if(!state?.user.admin||accountBusy)return;
+ const m=members?.find(x=>x.user_id===id);if(!m)return;
+ memberEdit={...m,mode:'nickname'};
+ $('#memberTitle').textContent='닉네임 설정';$('#memberError').textContent='';$('#memberSave').disabled=false;$('#memberSave').textContent='저장';$('#memberSave').className='btn primary';
+ $('#memberFields').innerHTML='<div class="form-field full"><label>계정</label><div class="delete-target">'+e(m.email)+'</div><label for="memberNickname">닉네임</label><input id="memberNickname" type="text" required maxlength="30" autocomplete="off" value="'+e(m.nickname||'')+'" placeholder="예: 홍길동, 현장1팀"><small class="muted">1~30자, 다른 계정과 중복 불가. 변경 전 작성된 업무 기록에는 당시 이름이 남습니다.</small></div>';
+ $('#memberDialog').showModal();
+}
 function memberDeleteModal(id){
  if(!state?.user.admin||accountBusy)return;
  const m=members?.find(x=>x.user_id===id);
@@ -313,18 +324,21 @@ $('#memberClose').onclick=closeMemberDialog;
 $('#memberDialog').addEventListener('cancel',event=>{event.preventDefault();closeMemberDialog()});
 $('#memberForm').addEventListener('submit',async event=>{
  event.preventDefault();if(accountBusy||!state?.user.admin||!memberEdit)return;
- const m=memberEdit,btn=$('#memberSave'),deleting=m.mode==='delete';
+ const m=memberEdit,btn=$('#memberSave'),deleting=m.mode==='delete',naming=m.mode==='nickname';
+ const nick=naming?$('#memberNickname').value.trim():'';
+ if(naming&&(!nick||[...nick].length>30||/[\u0000-\u001f\u007f]/.test(nick))){$('#memberError').textContent='닉네임은 1~30자로 입력해 주세요.';return}
  const confirmEmail=deleting?$('#memberDeleteConfirm').value.trim():'';
  if(deleting&&(m.active||ownMember(m)||confirmEmail.toLowerCase()!==m.email.toLowerCase())){$('#memberError').textContent='삭제 대상의 이메일과 정확히 일치해야 합니다.';return}
- const role=deleting?null:$('#memberRole').value;
+ const role=deleting||naming?null:$('#memberRole').value;
  const password=$('#memberPassword')?.value||'';
  if(!m.user_id&&(password!==$('#memberPasswordAgain').value||!validPassword(password))){$('#memberError').textContent='초기 비밀번호는 12자 이상, 72바이트 이하이며 확인 입력과 일치해야 합니다.';return}
  accountBusy=true;btn.disabled=true;$('#memberCancel').disabled=true;$('#memberClose').disabled=true;$('#memberError').textContent='';
  try{
-  if(deleting)await request('/rest/v1/rpc/setup_delete_member',{p_user_id:m.user_id,p_email:confirmEmail});
+  if(naming)await request('/rest/v1/rpc/setup_set_nickname',{p_user_id:m.user_id,p_nickname:nick});
+  else if(deleting)await request('/rest/v1/rpc/setup_delete_member',{p_user_id:m.user_id,p_email:confirmEmail});
   else if(m.user_id)await request('/rest/v1/rpc/setup_change_member',{p_user_id:m.user_id,p_role:role,p_active:$('#memberActive').value==='true'});
   else await request('/functions/v1/setup-create-user',{email:$('#memberEmail').value.trim(),password,role});
-  accountBusy=false;closeMemberDialog();members=null;memberError='';render();showToast(deleting?'계정을 삭제했습니다. 기존 업무 기록은 유지됩니다.':m.user_id?'사용자 정보를 변경했습니다.':'사용자 계정을 등록했습니다.');
+  accountBusy=false;closeMemberDialog();members=null;memberError='';if(naming)await load();else render();showToast(naming?'닉네임을 저장했습니다.':deleting?'계정을 삭제했습니다. 기존 업무 기록은 유지됩니다.':m.user_id?'사용자 정보를 변경했습니다.':'사용자 계정을 등록했습니다.');
  }catch(ex){$('#memberError').textContent=ex.message||'저장하지 못했습니다.';}
  finally{accountBusy=false;btn.disabled=false;$('#memberCancel').disabled=false;$('#memberClose').disabled=false;}
 });
@@ -332,6 +346,7 @@ $('#main').addEventListener('click',event=>{
  const button=event.target.closest('button');if(!button||current!=='Users'||!state?.user.admin)return;
  if(button.hasAttribute('data-member-new'))memberModal();
  else if(button.dataset.memberEdit)memberModal(button.dataset.memberEdit);
+ else if(button.dataset.memberNickname)memberNicknameModal(button.dataset.memberNickname);
  else if(button.dataset.memberDelete)memberDeleteModal(button.dataset.memberDelete);
  else if(button.hasAttribute('data-user-refresh')){if(!memberLoading){members=null;memberError='';render()}}
 });
