@@ -1,0 +1,181 @@
+'use strict';
+const paths={
+ grid:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/>',chart:'<path d="M3 3v18h18"/><path d="m7 14 4-4 4 3 6-7"/><path d="M17 6h4v4"/>',check:'<rect x="4" y="4" width="16" height="17" rx="2"/><path d="M9 4V2h6v2m-6 8 2 2 4-4m-7 7h8"/>',book:'<path d="M5 4h13a2 2 0 0 1 2 2v14H6a2 2 0 0 1 0-4h14M6 16V4m3 4h7m-7 4h5"/>',message:'<path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l1.5-4A8.5 8.5 0 1 1 21 11.5Z"/><path d="M9 10h7m-7 4h5"/>',equipment:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 5V3h10v2M7 10h10M7 14h3m4 0h3M7 19v2m10-2v2"/>',list:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h.01M11 8h5M8 12h.01M11 12h5M8 16h.01M11 16h5"/>',lock:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V6a4 4 0 0 1 8 0v4m-4 5v2"/>',download:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>',shield:'<path d="m12 3 8 3v6c0 4-4 7-8 9-4-2-8-5-8-9V6l8-3Z"/><path d="m9 12 2 2 4-4"/>',menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',refresh:'<path d="M20 11A8 8 0 1 0 6 17l2 2m12-12v5h-5M4 17v-5h5"/>',x:'<path d="m6 6 12 12M18 6 6 18"/>',plus:'<path d="M12 5v14M5 12h14"/>',search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/>',file:'<path d="M6 3h8l4 4v14H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm8 0v5h5M8 12h8m-8 4h8m-5-4v4"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4m8-4v4M3 10h18m-12 5h1m4 0h1"/>',info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',edit:'<path d="m15 5 4 4M5 19l4-1 11-11-4-4L5 14l-1 6Z"/>',trash:'<path d="M3 6h18m-16 0 1 15h12l1-15M9 6V3h6v3m-5 4v7m4-7v7"/>'};
+const ico=name=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+(paths[name]||paths.file)+'</svg>';
+document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=ico(el.dataset.icon));
+const $=s=>document.querySelector(s), e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const labels={dashboard:'대시보드',Rate:'진척률',Progress:'작업 진행 현황',Work_Log:'작업 일지',Q_A:'문의 / 답변',Equipment:'설비 관리',Work_List:'작업 목록',downloads:'엑셀 다운로드'};
+const descriptions={Rate:'설비별 셋업 단계 및 전체 진척률을 확인합니다.',Progress:'설비를 선택하고 세부 작업별 완료일을 기록합니다.',Work_Log:'현장 작업 기록과 예정 작업을 관리합니다.',Q_A:'문의 사항, 답변 및 처리 상태를 관리합니다.',Equipment:'등록된 설비의 기준 정보를 조회하고 관리합니다.',Work_List:'설비 종류에 따른 단위 작업과 세부 작업을 관리합니다.',downloads:'엑셀의 원본 서식과 연동 수식을 유지하여 다운로드합니다.'};
+const cfg={
+ Equipment:{fields:[['line','라인',1],['model','설비',1,'models'],['serial','S/N'],['eqid','EQID',1],['unit','호기'],['location','위치'],['delivery','납품일',0,'date']],cols:[['no','순번'],['line','라인'],['model','설비'],['serial','S/N'],['eqid','EQID'],['unit','호기'],['location','위치'],['delivery','납품일']],filters:[['model','전체 설비']]},
+ Work_List:{fields:[['model','설비',1,'models'],['group','단위 작업',1,'groups'],['task','세부 작업',1,'textarea'],['code','작업코드',1]],cols:[['model','설비'],['group','단위 작업'],['task','세부 작업'],['code','작업코드'],['key','연동키']],filters:[['model','전체 설비'],['group','전체 단위 작업']]},
+ Work_Log:{fields:[['date','일자',1,'date'],['line','라인',1],['model','설비',1,'models'],['content','작업 내용',1,'textarea'],['next','예정 작업',0,'textarea'],['note','비고',0,'textarea']],cols:[['date','일자'],['line','라인'],['model','설비'],['content','작업 내용'],['next','예정 작업'],['note','비고']],filters:[['model','전체 설비'],['line','전체 라인']]},
+ Q_A:{fields:[['date','문의일',1,'date'],['person','담당자'],['model','설비',1,'models'],['question','문의사항',1,'textarea'],['answer','답변 내용',0,'textarea'],['status','처리 상태',1,'status']],cols:[['no','순번'],['date','문의일'],['person','담당자'],['model','설비'],['question','문의사항'],['answer','답변 내용'],['status','처리 상태']],filters:[['model','전체 설비'],['status','전체 상태']]}
+};
+let state=null,current='dashboard',search='',filters={},page=1,equipmentId='',toastTimer,editing=null, busy=false;
+const number=n=>Number(n).toLocaleString('ko-KR');
+const pct=(d,t)=>t?Math.round(d/t*100)+'%':'—';
+const pbar=(d,t)=>'<div class="progress-track"><span class="progress-fill '+(d<t?'incomplete':'')+'" style="width:'+Math.min(100,t?d/t*100:0)+'%"></span></div>';
+const down=(s,cls='secondary',label='엑셀 다운로드')=>'<a class="btn '+cls+'" href="#" data-export="'+e(s)+'">'+ico('download')+e(label)+'</a>';
+const status=(v)=>'<span class="status '+(v==='완료'?'':v==='개발 中'||v==='진행 중'||v==='진행중'?'pending':'neutral')+'">'+e(v||'미정')+'</span>';
+const models=()=>[...new Set([...state.lists.models,...state.data.Equipment.map(x=>x.model),...state.data.Work_List.map(x=>x.model)])].filter(Boolean).sort();
+const adminOnly=s=>s==='Equipment'||s==='Work_List';
+const canEdit=s=>!adminOnly(s)||state.user.admin;
+function showToast(msg,error=false){let t=$('#toast');t.textContent=msg;t.className='toast show'+(error?' error':'');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.className='toast',3500)}
+function setState(s){state=s;$('#userEmail').textContent=s.user.email||'ChatGPT 사용자';$('#userInitial').textContent=(s.user.email||'S')[0].toUpperCase();$('#userRole').textContent=s.user.admin?'관리자':'일반 사용자';$('#rolePill').className='role-pill'+(s.user.admin?' admin':'');$('#rolePill').innerHTML=ico(s.user.admin?'shield':'lock')+(s.user.admin?' 관리자':' 일반 사용자');$('#sync').innerHTML='<i></i> '+(s.updated_at?'동기화 완료':'원본 데이터 연결');}
+function header(title,desc,actions='',tag=''){return '<div class="page-header"><div>'+(tag?'<div class="eyebrow">'+e(tag)+'</div>':'')+'<h1>'+e(title)+'</h1><p>'+e(desc)+'</p></div>'+(actions?'<div class="button-row">'+actions+'</div>':'')+'</div>'}
+function stat(label,value,foot,icon){return '<div class="stat"><div class="stat-top">'+e(label)+'<span class="stat-icon">'+ico(icon)+'</span></div><div class="stat-value">'+value+'</div><div class="stat-foot">'+foot+'</div></div>'}
+function mini(name,title){return '<a class="download-mini" href="#" data-export="'+e(name)+'"><span class="file-icon">'+ico('file')+'</span><span><strong>'+name+'</strong><small>'+title+' · .xlsx</small></span><span class="download-end">'+ico('download')+'</span></a>'}
+function summary(){let rr=state.rates,done=rr.reduce((s,r)=>s+r.done,0),total=rr.reduce((s,r)=>s+r.total,0),complete=rr.filter(x=>x.total>0&&x.done===x.total).length,questions=state.data.Q_A.filter(x=>x.status!=='완료').length;return{rr,done,total,complete,questions}}
+function dashboard(){
+ const {rr,done,total,complete,questions}=summary(), q=state.data.Q_A.length, log=state.data.Work_Log.length;
+ const phases=state.lists.progressGroups.map(([group],i)=>({group,done:rr.reduce((s,r)=>s+r.counts[i].done,0),total:rr.reduce((s,r)=>s+r.counts[i].total,0)}));
+ const pending=rr.filter(x=>x.done<x.total).sort((a,b)=>(a.pct??0)-(b.pct??0));
+ const recent=[...state.data.Work_Log].sort((a,b)=>b.date.localeCompare(a.date)||b.slot-a.slot).slice(0,5);
+ const rateRows=[...rr].sort((a,b)=>(a.pct??0)-(b.pct??0)).slice(0,5);
+ return header('셋업 업무 현황','설비 진척률과 현장 작업을 한눈에 확인하세요.',down('Rate','primary','진척률 다운로드'),'SET-UP MANAGEMENT')+
+ '<div class="stats">'+stat('등록 설비',number(rr.length)+'<small> 대</small>','<span class="good">'+complete+'대</span> 완료 · '+(rr.length-complete)+'대 미완료','equipment')+stat('전체 진척률',pct(done,total),number(done)+' / '+number(total)+' 작업 완료','chart')+stat('작업 일지',number(log)+'<small> 건</small>', '누적 작업 기록','book')+stat('미완료 문의',number(questions)+'<small> 건</small>','전체 '+number(q)+'건 중 '+number(q-questions)+'건 완료','message')+'</div>'+
+ '<div class="dashboard-grid"><section class="panel"><div class="panel-head"><div><h2>단계별 진척 현황</h2><p>전체 설비 기준 완료 작업 수</p></div><a class="text-link" href="#Rate">상세 보기</a></div><div class="phase-list">'+phases.map(x=>'<div class="phase"><div class="phase-label"><span>'+e(x.group)+'</span><span><small>'+number(x.done)+' / '+number(x.total)+'</small><b class="phase-pct">'+pct(x.done,x.total)+'</b></span></div>'+pbar(x.done,x.total)+'</div>').join('')+'</div></section>'+
+ '<section class="panel"><div class="panel-head"><div><h2>전체 작업 달성률</h2><p>원본 Excel 집계 기준</p></div></div><div class="overview"><div class="ring" style="--pct:'+(total?Math.min(100,done/total*100):0)+'%"><div class="ring-label"><strong>'+pct(done,total)+'</strong>진척률</div></div><div class="overview-legend"><div class="legend-item"><span><i class="legend-dot"></i>완료</span><b>'+number(done)+'</b></div><div class="legend-item"><span><i class="legend-dot rest"></i>미완료</span><b>'+number(Math.max(0,total-done))+'</b></div><div class="legend-item"><span>전체</span><b>'+number(total)+'</b></div></div></div><div class="next-action"><strong>'+ (pending.length?e(pending[0].line+' · '+pending[0].model)+' 미완료 작업 확인':'진행 중인 작업이 없습니다.')+'</strong><span>'+(pending.length?e((pending[0].total-pending[0].done)+'개 작업이 남아 있습니다.'):'모든 등록 작업이 완료되었습니다.')+'</span> <a class="text-link" href="#Progress">진행 현황</a></div></section></div>'+
+ '<h2 class="section-label">엑셀 서식 다운로드</h2><div class="download-strip">'+mini('Rate','셋업 진척률')+mini('Work_Log','작업 일지')+mini('Q_A','문의 / 답변')+'</div>'+
+ '<section class="panel" style="margin-bottom:18px"><div class="panel-head"><div><h2>설비별 진행 현황</h2><p>진척률이 낮은 순서로 표시</p></div><a class="text-link" href="#Rate">전체 설비 보기</a></div>'+rateTable(rateRows,false)+'</section>'+
+ '<section class="panel"><div class="panel-head"><div><h2>최근 작업 일지</h2><p>최근 현장 기록</p></div><a class="text-link" href="#Work_Log">전체 보기</a></div>'+recordTable('Work_Log',recent,false)+'</section>';
+}
+function rateTable(rows,all=true){
+ const headGroups=state.lists.progressGroups.map(x=>x[0]);
+ const table='<div class="table-wrap desktop-table"><table><thead><tr><th>라인</th><th>설비</th><th>EQID</th>'+(all?headGroups.map(x=>'<th>'+e(x)+'</th>').join(''):'')+'<th>전체 진척률</th><th>상태</th><th></th></tr></thead><tbody>'+rows.map(r=>'<tr><td><b>'+e(r.line)+'</b></td><td>'+e(r.model)+'</td><td>'+e(r.eqid)+'</td>'+(all?r.counts.map(c=>'<td>'+c.done+' / '+c.total+'</td>').join(''):'')+'<td><div class="progress-cell">'+pbar(r.done,r.total)+'<b>'+pct(r.done,r.total)+'</b></div></td><td>'+status(r.total&&r.done===r.total?'완료':'진행 중')+'</td><td><button class="action-btn" data-progress="'+e(r.id)+'">상세</button></td></tr>').join('')+'</tbody></table></div>';
+ const cards='<div class="mobile-data">'+rows.map(r=>'<article class="mobile-card"><div class="mobile-card-head"><div><strong>'+e(r.line)+' · '+e(r.model)+'</strong><small>EQID '+e(r.eqid)+' · '+e(r.unit)+'호기</small></div>'+status(r.total&&r.done===r.total?'완료':'진행 중')+'</div><div class="progress-cell">'+pbar(r.done,r.total)+'<b>'+pct(r.done,r.total)+'</b></div>'+(all?'<dl>'+r.counts.map(x=>'<dt>'+e(x.group)+'</dt><dd>'+x.done+' / '+x.total+'</dd>').join('')+'</dl>':'')+'<div class="actions"><button class="action-btn" data-progress="'+e(r.id)+'">세부 작업 보기</button></div></article>').join('')+'</div>';
+ return rows.length?table+cards:'<div class="empty">표시할 설비가 없습니다.</div>';
+}
+function recordValue(s,r,k){if(k==='key'){let before=state.data.Work_List.filter(x=>x.model===r.model&&x.group===r.group&&x.slot<=r.slot).length;return r.model+'|'+r.group+'|'+before;}return r[k]||'—'}
+function recordTable(s,rows,actions=true){
+ let cols=cfg[s].cols,edit=actions&&canEdit(s);
+ if(!actions&&s==='Work_Log')cols=cols.filter(([k])=>['date','line','model','content'].includes(k));
+ let titleKey=s==='Equipment'?'model':s==='Work_List'?'task':s==='Work_Log'?'model':'question';
+ const cell=(r,k)=>k==='status'?status(r[k]):e(recordValue(s,r,k));
+ const buttons=r=>'<button class="action-btn" data-edit="'+e(r.id)+'">'+ico('edit')+' 수정</button> <button class="action-btn" data-delete="'+e(r.id)+'" aria-label="삭제">'+ico('trash')+'</button>';
+ return rows.length?'<div class="table-wrap desktop-table"><table><thead><tr>'+cols.map(([k,label])=>'<th>'+e(label)+'</th>').join('')+(edit?'<th>관리</th>':'')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+cols.map(([k])=>'<td'+(['content','next','note','question','answer','task'].includes(k)?' class="wrap-cell"':'')+'>'+cell(r,k)+'</td>').join('')+(edit?'<td>'+buttons(r)+'</td>':'')+'</tr>').join('')+'</tbody></table></div><div class="mobile-data">'+rows.map(r=>'<article class="mobile-card"><div class="mobile-card-head"><div><strong>'+e(r[titleKey])+'</strong><small>'+e(s==='Equipment'?r.line+' · EQID '+r.eqid:s==='Work_List'?r.model+' · '+r.group:s==='Work_Log'?r.date+' · '+r.line:r.date+' · '+r.model)+'</small></div>'+(r.status?status(r.status):'')+'</div><dl>'+cols.filter(([k])=>k!==titleKey&&k!=='status').map(([k,label])=>'<dt>'+e(label)+'</dt><dd>'+cell(r,k)+'</dd>').join('')+'</dl>'+(edit?'<div class="actions">'+buttons(r)+'</div>':'')+'</article>').join('')+'</div>':'<div class="empty">검색 조건에 맞는 항목이 없습니다.</div>';
+}
+function toolbar(s,rows){
+ let filterKeys=s==='Rate'?[['model','전체 설비'],['status','전체 상태']]:cfg[s].filters;
+ let list=s==='Rate'?state.rates:state.data[s];
+ return '<div class="toolbar"><div class="toolbar-left"><div class="search">'+ico('search')+'<input id="search" type="search" autocomplete="off" placeholder="검색어를 입력하세요" value="'+e(search)+'" aria-label="검색"></div>'+filterKeys.map(([key,label])=>'<select data-filter="'+key+'" aria-label="'+e(label)+'"><option value="">'+e(label)+'</option>'+[...new Set(list.map(r=>key==='status'&&s==='Rate'?r.done===r.total&&r.total?'완료':'진행 중':r[key]).filter(Boolean))].sort().map(v=>'<option value="'+e(v)+'" '+(filters[key]===v?'selected':'')+'>'+e(v)+'</option>').join('')+'</select>').join('')+'</div><span class="table-meta" id="rowCount">'+rows.length+'개 항목</span></div>';
+}
+function filtered(s){const list=s==='Rate'?state.rates:state.data[s];const query=search.trim().toLowerCase();let rows=list.filter(r=>(!query||Object.values(r).some(v=>String(v).toLowerCase().includes(query)))&&Object.entries(filters).every(([k,v])=>!v||(k==='status'&&s==='Rate'?(r.done===r.total&&r.total?'완료':'진행 중')===v:r[k]===v)));
+ if(s==='Work_Log'||s==='Q_A')rows=[...rows].sort((a,b)=>b.date.localeCompare(a.date)||b.slot-a.slot);
+ return rows;
+}
+function pageRows(s){
+ let rows=filtered(s),limit=15,max=Math.max(1,Math.ceil(rows.length/limit));page=Math.min(page,max);
+ let paged=rows.slice((page-1)*limit,page*limit);
+ return (s==='Rate'?rateTable(paged):recordTable(s,paged))+'<div class="pagination"><span>'+ (rows.length?((page-1)*limit+1)+'–'+Math.min(page*limit,rows.length):'0')+' / '+rows.length+'개</span><div class="page-controls"><button data-page-minus '+(page<=1?'disabled':'')+'>이전</button><span>'+page+' / '+max+'</span><button data-page-plus '+(page>=max?'disabled':'')+'>다음</button></div></div>';
+}
+function recordPage(s){
+ const readOnly=adminOnly(s)&&!state.user.admin;
+ return header(labels[s],descriptions[s],down(s)+(s!=='Rate'&&canEdit(s)?'<button class="btn primary" data-new>'+ico('plus')+' 새 항목</button>':''),s==='Rate'?'RATE':s.replace('_',' ').toUpperCase())+
+ (adminOnly(s)?'<div class="info-banner">'+ico('lock')+(readOnly?'일반 사용자는 열람과 다운로드만 할 수 있습니다. 수정은 관리자 권한이 필요합니다.':'관리자 권한으로 기준 정보를 수정할 수 있습니다. 변경 사항은 서버 및 엑셀 다운로드에 반영됩니다.')+'</div>':'')+
+ '<section class="panel">'+toolbar(s,filtered(s))+'<div id="tableResults">'+pageRows(s)+'</div></section>';
+}
+function progressPage(){
+ let eq=state.data.Equipment.find(x=>x.id===equipmentId)||state.data.Equipment[0];if(eq)equipmentId=eq.id;let rate=state.rates.find(r=>r.id===eq?.id);
+ return header(labels.Progress,descriptions.Progress,down('Progress'),'PROGRESS')+
+ (!eq?'<div class="panel empty">등록된 설비가 없습니다.</div>':'<section class="panel"><div class="task-selection"><strong>설비 선택</strong><select class="select-control" id="equipmentSelect">'+state.data.Equipment.map(x=>'<option value="'+e(x.id)+'" '+(eq.id===x.id?'selected':'')+'>'+e(x.line+' · '+x.model+' · '+x.eqid)+'</option>').join('')+'</select><span class="muted">'+rate.done+' / '+rate.total+' 완료 · '+pct(rate.done,rate.total)+'</span><div class="progress-track" style="flex:1;min-width:80px">'+pbar(rate.done,rate.total)+'</div></div></section><div class="task-grid">'+state.lists.progressGroups.map(([group,first,cap],i)=>{let tasks=state.data.Work_List.filter(x=>x.model===eq.model&&x.group===group);let count=rate.counts[i];return '<section class="panel task-group"><h3>'+e(group)+'</h3><div class="task-summary">'+count.done+' / '+count.total+' 완료 · '+pct(count.done,count.total)+'</div>'+tasks.map(t=>'<div class="task-item"><span class="task-name">'+e(t.task)+'</span><input type="date" aria-label="'+e(t.task)+' 완료일" value="'+e(state.data.Progress[eq.id+'|'+t.id]||'')+'" data-task="'+e(t.id)+'"></div>').join('')+Array.from({length:cap-tasks.length},(_,j)=>first+tasks.length+j).filter(row=>state.data.Progress[eq.id+'|blank:'+row]).map(row=>'<div class="task-item"><span class="task-name" style="color:#a96114">원본 빈 작업행 '+row+' (확인 필요)</span><input type="date" aria-label="빈 작업행 '+row+' 완료일" value="'+e(state.data.Progress[eq.id+'|blank:'+row])+'" data-task="blank:'+row+'"></div>').join('')+(!tasks.length?'<div class="empty">등록된 작업 없음</div>':'')+'</section>'}).join('')+'</div>');
+}
+function downloads(){return header(labels.downloads,descriptions.downloads,'','EXCEL EXPORT')+'<div class="info-banner">'+ico('info')+'각 파일은 선택한 시트로 열리며, 다른 시트를 참조하는 수식과 셀 서식·인쇄 설정을 유지하기 위해 전체 통합문서 형태로 제공됩니다.</div><div class="download-page">'+[['Rate','진척률','설비별 단계별 진척률 및 셋업 요약'],['Work_Log','작업 일지','작업일, 작업 내용, 예정 작업 및 비고'],['Q_A','문의 / 답변','문의 사항, 답변, 담당자 및 처리 상태'],['Progress','작업 진행 현황','설비별 세부 작업 및 완료일'],['Equipment','설비 기준 정보','라인, 설비, EQID 및 납품일'],['Work_List','작업 목록','설비별 단위 작업, 세부 작업 및 연동키']].map(([s,title,d])=>'<section class="download-card"><span class="file-icon">'+ico('file')+'</span><h2>'+s+'</h2><strong>'+title+'</strong><p>'+d+'</p>'+down(s,'secondary','다운로드 (.xlsx)')+'</section>').join('')+'</div>'}
+function render(){
+ if(!state)return;let p=decodeURIComponent(location.hash.slice(1))||'dashboard';if(!labels[p])p='dashboard';if(p!==current){current=p;page=1;search='';filters={}}
+ $('#crumb').textContent=labels[p];document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('active',x.dataset.page===p));
+ $('#main').innerHTML=p==='dashboard'?dashboard():p==='Progress'?progressPage():p==='downloads'?downloads():recordPage(p);
+}
+function tableRefresh(){const target=$('#tableResults');if(target){target.innerHTML=pageRows(current);$('#rowCount').textContent=filtered(current).length+'개 항목'}}
+const today=()=>new Date(Date.now()+9*3600000).toISOString().slice(0,10);
+function modal(s,id,mode='edit'){
+ if(!canEdit(s))return;
+ let row=id?state.data[s].find(x=>x.id===id):null;editing={sheet:s,id,mode};
+ $('#dialogSub').textContent=s;$('#dialogTitle').textContent=mode==='delete'?'항목 삭제':id?'항목 수정':'새 항목 등록';$('#formError').textContent='';
+ $('#saveDialog').textContent=mode==='delete'?'삭제':'저장';$('#saveDialog').className='btn '+(mode==='delete'?'danger':'primary');
+ if(mode==='delete'){$('#dialogFields').innerHTML='<div class="form-field full"><p>선택한 항목을 삭제할까요? 삭제한 데이터는 복구하기 어렵습니다.</p>'+(adminOnly(s)?'<p class="muted">연동된 작업 완료일도 삭제될 수 있습니다.</p>':'')+'</div>'}
+ else $('#dialogFields').innerHTML=cfg[s].fields.map(([k,label,req,type])=>{
+  const val=row?.[k]??(type==='date'&&k==='date'?today():k==='status'?'진행 중':'');
+  let inp='',attrs=' name="'+k+'" id="field-'+k+'" '+(req?'required':'');
+  if(type==='textarea')inp='<textarea '+attrs+' rows="4">'+e(val)+'</textarea>';
+  else if(type==='groups'||type==='status'){let choices=type==='groups'?state.lists.groups:['진행 중','개발 中','완료','대기'];if(val&&!choices.includes(val))choices=[...choices,val];inp='<select '+attrs+'><option value="">선택</option>'+choices.map(v=>'<option '+(v===val?'selected':'')+' value="'+e(v)+'">'+e(v)+'</option>').join('')+'</select>'}
+  else inp='<input '+attrs+' type="'+(type==='date'?'date':'text')+'" value="'+e(val)+'" '+(type==='models'?'list="models"':'')+'>';
+  return '<div class="form-field '+(type==='textarea'?'full':'')+'"><label for="field-'+k+'">'+e(label)+(req?' <span>*</span>':'')+'</label>'+inp+'</div>';
+ }).join('')+'<datalist id="models">'+models().map(v=>'<option value="'+e(v)+'"></option>').join('')+'</datalist>';
+ $('#dialog').showModal();
+}
+$('#editForm').addEventListener('submit',async ev=>{ev.preventDefault();let btn=$('#saveDialog');btn.disabled=true;$('#formError').textContent='';try{let b={sheet:editing.sheet,id:editing.id,action:editing.mode==='delete'?'delete':editing.id?'update':'create'};if(b.action!=='delete')b.record=Object.fromEntries(new FormData(ev.target));await sendEdit(b);$('#dialog').close();}catch(ex){$('#formError').textContent=ex.message}finally{btn.disabled=false}});
+function closeMenu(){$('#sidebar').classList.remove('open');$('#scrim').classList.remove('show')}
+$('#mobileMenu').onclick=()=>{$('#sidebar').classList.toggle('open');$('#scrim').classList.toggle('show')};$('#scrim').onclick=closeMenu;
+$('#refresh').onclick=()=>{load().then(()=>{if(state)showToast('최신 데이터를 불러왔습니다.')})};
+$('#closeDialog').onclick=$('#cancelDialog').onclick=()=>$('#dialog').close();
+window.addEventListener('hashchange',()=>{closeMenu();render();window.scrollTo({top:0})});
+$('#main').addEventListener('click',ev=>{let b=ev.target.closest('button');if(!b)return;if(b.hasAttribute('data-page-minus')){page--;tableRefresh()}else if(b.hasAttribute('data-page-plus')){page++;tableRefresh()}else if(b.hasAttribute('data-new'))modal(current);else if(b.dataset.edit)modal(current,b.dataset.edit);else if(b.dataset.delete)modal(current,b.dataset.delete,'delete');else if(b.dataset.progress){equipmentId=b.dataset.progress;if(current==='Progress')render();else location.hash='Progress';}else if(b.dataset.action==='retry')load()});
+$('#main').addEventListener('input',ev=>{if(ev.target.id==='search'){search=ev.target.value;page=1;tableRefresh()}});
+$('#main').addEventListener('change',async ev=>{let t=ev.target;if(t.dataset.filter){filters[t.dataset.filter]=t.value;page=1;tableRefresh()}else if(t.id==='equipmentSelect'){equipmentId=t.value;render()}else if(t.dataset.task){t.disabled=true;try{await sendEdit({sheet:'Progress',action:'date',equipmentId,taskId:t.dataset.task,date:t.value})}catch(ex){showToast(ex.message,true);render()}}});
+
+// Supabase auth sessions are scoped to this app's current tab. No private data is embedded here.
+let session=null,refreshing=null,templateLoaded=false;
+try{session=JSON.parse(sessionStorage.getItem('setup_session')||'null')}catch{}
+function persistSession(value){session=value;try{if(value)sessionStorage.setItem('setup_session',JSON.stringify(value));else sessionStorage.removeItem('setup_session')}catch{}}
+function openLogin(message=''){$('#appShell').hidden=true;$('#loginPanel').hidden=false;$('#loginError').textContent=message;$('#loginPassword').value='';state=null;templateLoaded=false;SEED=ENTRIES=XML=undefined}
+async function authRequest(path,body){
+  let response=await fetch(SUPABASE_URL+'/auth/v1/'+path,{method:'POST',headers:{apikey:SUPABASE_KEY,'Content-Type':'application/json'},body:JSON.stringify(body)});
+  let result=await response.json();if(!response.ok)throw Error(result.msg||result.message||result.error_description||'로그인에 실패했습니다.');
+  return result;
+}
+async function freshToken(){
+  if(!session)throw Error('로그인이 필요합니다.');
+  let expiration=session.expires_at||0;
+  if(expiration>Date.now()/1000+60)return session.access_token;
+  if(!refreshing)refreshing=authRequest('token?grant_type=refresh_token',{refresh_token:session.refresh_token}).then(s=>{persistSession(s);return s.access_token}).finally(()=>refreshing=null);
+  return refreshing;
+}
+async function request(path,body=null,asBlob=false){
+  let token=await freshToken();
+  let r=await fetch(SUPABASE_URL+path,{method:body===null?'GET':'POST',headers:{apikey:SUPABASE_KEY,Authorization:'Bearer '+token,...(body===null?{}:{'Content-Type':'application/json'})},body:body===null?undefined:JSON.stringify(body),cache:'no-store'});
+  if(!r.ok){let v={};try{v=await r.json()}catch{};let ex=Error(v.message||v.error||'데이터 연결에 실패했습니다.');ex.status=r.status;throw ex}
+  return asBlob?r.json():r.json();
+}
+function normalize(s){s.lists=LISTS;s.rates=rates(s.data);return s}
+async function load(){
+ if(SUPABASE_KEY.includes('REPLACE_')){openLogin('관리자 설정: config.js에 Supabase Publishable Key를 등록해 주세요.');return}
+ if(!session){openLogin();return}
+ try{let s=normalize(await request('/rest/v1/rpc/setup_load',{}));$('#loginPanel').hidden=true;$('#appShell').hidden=false;setState(s);render()}
+ catch(ex){openLogin(ex.message||'서버 연결을 확인해 주세요.');persistSession(null)}
+}
+async function sendEdit(b){
+ if(busy)throw Error('저장 중입니다. 잠시 기다려 주세요.');
+ busy=true;
+ try{let data=clone(state.data);mutate(data,b,state.user.admin);
+  let response=await request('/rest/v1/rpc/setup_save',{p_sheet:b.sheet,p_revision:state.revision,p_data:data[b.sheet],p_progress:['Equipment','Work_List'].includes(b.sheet)?data.Progress:null});
+  setState(normalize(response));render();showToast('변경 사항을 저장했습니다.');
+ }finally{busy=false}
+}
+$('#loginForm').addEventListener('submit',async event=>{
+ event.preventDefault();const btn=event.target.querySelector('button');btn.disabled=true;$('#loginError').textContent='';
+ try{if(SUPABASE_KEY.includes('REPLACE_'))throw Error('프로그램 설정을 먼저 완료해 주세요.');
+  const response=await authRequest('token?grant_type=password',{email:$('#loginEmail').value.trim(),password:$('#loginPassword').value});
+  persistSession(response);$('#loginPassword').value='';await load();
+ }catch(ex){$('#loginError').textContent=ex.message}finally{btn.disabled=false}
+});
+$('#logout').onclick=async()=>{
+ try{let token=await freshToken();await fetch(SUPABASE_URL+'/auth/v1/logout',{method:'POST',headers:{apikey:SUPABASE_KEY,Authorization:'Bearer '+token}})}catch{}
+ persistSession(null);openLogin();
+};
+document.addEventListener('click',async ev=>{
+ const link=ev.target.closest('[data-export]');if(!link)return;ev.preventDefault();
+ const sheet=link.dataset.export;if(!SHEETS.includes(sheet))return;
+ if(!state){showToast('로그인이 필요합니다.',true);return}
+ try{link.setAttribute('aria-busy','true');showToast('원본 서식으로 엑셀을 생성 중입니다.');
+  const s=normalize(await request('/rest/v1/rpc/setup_load',{}));
+  setState(s);
+  if(!templateLoaded){let encoded=await request('/rest/v1/rpc/setup_template',{});let bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));let template=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json();SEED=template.SEED;ENTRIES=template.ENTRIES;XML=template.XML;templateLoaded=true;}
+  let blob=exportBook(s.data,sheet),u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='Set-Up_'+sheet+'.xlsx';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000);
+  showToast('엑셀 파일이 준비되었습니다.');
+ }catch(ex){showToast(ex.message,true)}finally{link.removeAttribute('aria-busy')}
+});
+window.addEventListener('focus',()=>{if(session&&state&&!busy&&!$('#dialog').open)load()});
+if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
+load();

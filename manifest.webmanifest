@@ -1,0 +1,1 @@
+{"id":"./","name":"SET-UP 업무관리","short_name":"SET-UP","description":"설비 및 작업 업무 관리","lang":"ko","start_url":"./","scope":"./","display":"standalone","background_color":"#f3f6f7","theme_color":"#122b3b","icons":[{"src":"./icon-192.png","sizes":"192x192","type":"image/png","purpose":"any"},{"src":"./icon-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}]}
