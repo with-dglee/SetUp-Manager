@@ -82,12 +82,12 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const col=n=>{let s='';while(n){n--;s=String.fromCharCode(65+n%26)+s;n=Math.floor(n/26)}return s};
 const colNum=s=>[...s].reduce((n,c)=>26*n+c.charCodeAt(0)-64,0);
 function rowXML(xml,row,patch,styleRow){
- const re=new RegExp('<row\\b[^>]*\\br="'+row+'"[^>]*(?:\\/>|>[\\s\\S]*?<\\/row>)');
- let old=xml.match(re)?.[0],template=styleRow&&xml.match(new RegExp('<row\\b[^>]*\\br="'+styleRow+'"[^>]*(?:\\/>|>[\\s\\S]*?<\\/row>)'))?.[0];
+ const re=new RegExp('<row\\b[^>]*\\br="'+row+'"[^>]*?(?:\\/>|>[\\s\\S]*?<\\/row>)');
+ let old=xml.match(re)?.[0],template=styleRow&&xml.match(new RegExp('<row\\b[^>]*\\br="'+styleRow+'"[^>]*?(?:\\/>|>[\\s\\S]*?<\\/row>)'))?.[0];
  let head=old?.match(/^<row\b[^>]*>/)?.[0]||template?.match(/^<row\b[^>]*>/)?.[0]?.replace(/\br="\d+"/,'r="'+row+'"')||'<row r="'+row+'">';
  head=head.replace(/\/>$/,'>');
  const cmap=new Map();
- for(let c of (old||'').matchAll(/<c\b[^>]*(?:\/>|>[\s\S]*?<\/c>)/g)){const ref=c[0].match(/\br="([A-Z]+)\d+"/);if(ref)cmap.set(ref[1],c[0]);}
+ for(let c of (old||'').matchAll(/<c\b[^>]*?(?:\/>|>[\s\S]*?<\/c>)/g)){const ref=c[0].match(/\br="([A-Z]+)\d+"/);if(ref)cmap.set(ref[1],c[0]);}
  for(const [letter,val] of Object.entries(patch)){
   const ref=letter+row;
   let cell=cmap.get(letter);
@@ -176,10 +176,99 @@ function zip(entries,replace){
  let e=new Uint8Array(22),v=new DataView(e.buffer);v.setUint32(0,0x06054b50,true);v.setUint16(8,central.length,true);v.setUint16(10,central.length,true);v.setUint32(12,cs,true);v.setUint32(16,offset,true);
  return new Blob([...chunks,...central,e],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
 }
-function exportBook(data,selected){
+// A download-only view. Real record IDs and stored completion dates remain unchanged.
+function scopedExportData(snapshot,site='',line=''){
+ const source=snapshot.data;
+ if(!site&&!line)return source;
+ if(site&&site!=='__unassigned__'&&!(snapshot.sites||[]).some(s=>s.id===site))throw new Error('선택한 사업장을 찾을 수 없습니다. 새로고침 후 다시 선택해 주세요.');
+ const compact=(rows,start,numberEquipment=false)=>rows.slice().sort((a,b)=>a.slot-b.slot).map((r,i)=>({...r,slot:start+i,...(numberEquipment?{no:String(i+1)}:{})}));
+ const select=sheet=>(source[sheet]||[]).filter(r=>{
+  const a=snapshot.site_assignments?.[sheet]?.[r.id]||{},siteId=a.site_id||'';
+  const rowLine=sheet==='Q_A'?(a.line||''):(r.line||'');
+  return (!site||(site==='__unassigned__'?!siteId:siteId===site))&&(!line||rowLine===line);
+ });
+ const Equipment=compact(select('Equipment'),3,true),Work_Log=compact(select('Work_Log'),3),Q_A=compact(select('Q_A'),3);
+ const equipmentIds=new Set(Equipment.map(r=>r.id)),kind=new Set([...Equipment,...Work_Log,...Q_A].map(r=>r.model).filter(Boolean));
+ const Work_List=compact(source.Work_List.filter(r=>kind.has(r.model)),2);
+ const Progress=Object.fromEntries(Object.entries(source.Progress).filter(([key])=>equipmentIds.has(key.split('|')[0])));
+ return {Equipment,Work_List,Work_Log,Q_A,Progress};
+}
+// Build fresh Excel formula caches from the scoped rows. No original cached values survive.
+function scopedFormulaValues(data,sheet){
+ const out=new Map(),put=(ref,val)=>out.set(ref,val);
+ const eqBy=new Map(rates(data).map(r=>[r.slot,r]));
+ const numOrText=v=>v===''?0:/^(0|[1-9]\d*)$/.test(v)?Number(v):v;
+ const ratio=c=>c.total?c.done/c.total:{error:'#DIV/0!'};
+ if(sheet==='Work_List'){
+  const counts=new Map();
+  for(const r of data.Work_List.slice().sort((a,b)=>a.slot-b.slot)){
+   const key=r.model+'|'+r.group,n=(counts.get(key)||0)+1;counts.set(key,n);put('E'+r.slot,key+'|'+n);
+  }
+ }else for(let slot=3;slot<=32;slot++){
+  const eq=eqBy.get(slot),counts=eq?.counts||LISTS.progressGroups.map(([group])=>({group,done:0,total:0})),total={done:eq?.done||0,total:eq?.total||0};
+  if(sheet==='Rate'){
+   const top=(slot-3)*2+3;
+   [eq?.line,eq?.model,eq?.eqid,eq?numOrText(eq.unit):''].forEach((v,i)=>put('BCDE'[i]+top,v??''));
+   [...counts,total].forEach((c,i)=>{put('FGHIJK'[i]+top,eq?c.done+' / '+c.total:'');put('FGHIJK'[i]+(top+1),eq?ratio(c):'');});
+  }else if(sheet==='Progress'){
+   const letter=col(2+2*(slot-3));
+   [eq?.line,eq?.model,eq?.eqid,eq?numOrText(eq.unit):''].forEach((v,i)=>put(letter+(i+1),v??''));
+   LISTS.progressGroups.forEach(([group,first,cap],i)=>{
+    const tasks=eq?groupTasks(data,eq,group):[];
+    for(let j=0;j<cap;j++)put(letter+(first+j),tasks[j]?.task||'');
+    const c=counts[i],r=43+3*i;
+    put(letter+r,c.done);put(letter+(r+1),c.total);put(letter+(r+2),c.done+' / '+c.total);
+   });
+   put(letter+58,total.done);put(letter+59,total.total);put(letter+60,total.done+' / '+total.total);
+  }
+ }
+ return out;
+}
+function refreshFormulaCaches(xml,values){
+ return xml.replace(/<c\b[^>]*?(?:\/>|>[\s\S]*?<\/c>)/g,cell=>{
+  if(!/<f\b/.test(cell))return cell;
+  const ref=cell.match(/\br="([A-Z]+\d+)"/)?.[1],v=values.get(ref)??'';
+  const error=v&&typeof v==='object'&&v.error;
+  let type=error?'e':typeof v==='number'?'n':'str';
+  const val=error?v.error:String(v);
+  const head=cell.match(/^<c\b[^>]*>/)?.[0];
+  if(!head)return cell;
+  const nextHead=head.replace(/\s+t="[^"]*"/g,'').replace(/>$/,' t="'+type+'">');
+  const body=cell.slice(head.length,-4).replace(/<v\b[^>]*?(?:\/>|>[\s\S]*?<\/v>)/g,'');
+  return nextHead+body+'<v>'+esc(val)+'</v></c>';
+ });
+}
+// Keep only strings that are actually referenced by the resulting worksheets.
+// Rich-text fragments remain unchanged, but unreferenced original records are not exported.
+function pruneSharedStrings(replacements,sharedXml){
+ const source=[...sharedXml.matchAll(/<si(?:\s[^>]*)?>[\s\S]*?<\/si>/g)].map(m=>m[0]);
+ const assigned=new Map(),used=[];let count=0;
+ for(let i=1;i<=6;i++){
+  const key='xl/worksheets/sheet'+i+'.xml';
+  replacements[key]=(replacements[key]??XML[key]).replace(/<c\b[^>]*\bt="s"[^>]*>[\s\S]*?<\/c>/g,cell=>{
+   const idx=cell.match(/<v>\s*(\d+)\s*<\/v>/);
+   if(!idx||source[Number(idx[1])]===undefined)throw new Error('엑셀 원본의 문자열 참조를 확인할 수 없습니다.');
+   const id=Number(idx[1]);count++;
+   if(!assigned.has(id)){assigned.set(id,used.length);used.push(source[id]);}
+   return cell.replace(/<v>\s*\d+\s*<\/v>/,'<v>'+assigned.get(id)+'</v>');
+  });
+ }
+ replacements['xl/sharedStrings.xml']='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="'+count+'" uniqueCount="'+used.length+'">'+used.join('')+'</sst>';
+}
+async function readTemplateStrings(){
+ const entry=ENTRIES.find(r=>r[0]==='xl/sharedStrings.xml');
+ if(!entry)throw new Error('엑셀 원본의 문자열 목록을 찾을 수 없습니다.');
+ const bytes=b64(entry[4]);
+ if(entry[1]===0)return new TextDecoder().decode(bytes);
+ if(entry[1]!==8)throw new Error('지원하지 않는 엑셀 압축 방식입니다.');
+ try{return await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();}
+ catch{throw new Error('사업장별 엑셀 다운로드를 지원하는 최신 Edge 또는 Chrome에서 다시 시도해 주세요.');}
+}
+
+function exportBook(data,selected,scopedStrings=null){
  let rep={}; let idx=SHEETS.indexOf(selected),models=workbookModels(data);
  let w=XML['xl/workbook.xml'].replace(/activeTab="\d+"/,'activeTab="'+idx+'"');
- const changed=!same(data,SEED);
+ const changed=scopedStrings!==null||!same(data,SEED);
  if(changed){
   w=w.replace(/(<calcPr\b[^>]*?)(\s*\/?>)/,(_,a,b)=>a.replace(/\s+(fullCalcOnLoad|forceFullCalc)="[^"]*"/g,'')+' fullCalcOnLoad="1" forceFullCalc="1"'+b);
   const last=Math.max(237,...data.Work_List.map(x=>x.slot));
@@ -193,9 +282,18 @@ function exportBook(data,selected){
   if(sheet==='Progress')x=patchProgress(x,data);
   if(sheet==='Work_List')x=patchModelList(x,models);
   if(sheet==='Work_Log')x=x.replace(/Work_List!\$I\$2:\$I\$11/g,'Work_List!$I$2:$I$'+(models.length+1));
+  if(scopedStrings!==null){
+   if(['Rate','Progress','Work_List'].includes(sheet))x=refreshFormulaCaches(x,scopedFormulaValues(data,sheet));
+   if(['Work_Log','Q_A'].includes(sheet)){
+    // The original workbook may have hidden rows from old filter conditions.
+    x=x.replace(/<row\b[^>]*>/g,m=>m.replace(/\s+hidden="[^"]*"/g,''));
+    x=x.replace(/<autoFilter\b[^>]*>[\s\S]*?<\/autoFilter>/g,m=>m.replace(/<filterColumn\b[^>]*(?:\/>|>[\s\S]*?<\/filterColumn>)/g,''));
+   }
+  }
   x=activeView(x,i-1===idx);
   if(x!==XML[key])rep[key]=x;
  }
  if(changed){rep['xl/_rels/workbook.xml.rels']=XML['xl/_rels/workbook.xml.rels'].replace(/<Relationship\b[^>]*Type="[^"]*\/calcChain"[^>]*\/>/g,'');rep['[Content_Types].xml']=XML['[Content_Types].xml'].replace(/<Override\b[^>]*PartName="\/xl\/calcChain.xml"[^>]*\/>/g,'');}
+ if(scopedStrings!==null)pruneSharedStrings(rep,scopedStrings);
  return zip(changed?ENTRIES.filter(x=>x[0]!=='xl/calcChain.xml'):ENTRIES,rep);
 }

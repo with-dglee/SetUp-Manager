@@ -85,13 +85,13 @@ function progressPage(){
  return header(labels.Progress,descriptions.Progress,down('Progress'),'PROGRESS')+
  (!eq?'<div class="panel empty">등록된 설비가 없습니다.</div>':'<section class="panel"><div class="task-selection"><strong>설비 선택</strong><select class="select-control" id="equipmentSelect">'+visible.map(x=>'<option value="'+e(x.id)+'" '+(eq.id===x.id?'selected':'')+'>'+e(siteName(rowSite('Equipment',x))+' · '+x.line+' · '+x.model+' · '+x.eqid)+'</option>').join('')+'</select><span class="muted">'+rate.done+' / '+rate.total+' 완료 · '+pct(rate.done,rate.total)+'</span><div class="progress-track" style="flex:1;min-width:80px">'+pbar(rate.done,rate.total)+'</div></div></section><div class="task-grid">'+state.lists.progressGroups.map(([group,first,cap],i)=>{let tasks=state.data.Work_List.filter(x=>x.model===eq.model&&x.group===group);let count=rate.counts[i];return '<section class="panel task-group"><h3>'+e(group)+'</h3><div class="task-summary">'+count.done+' / '+count.total+' 완료 · '+pct(count.done,count.total)+'</div>'+tasks.map(t=>'<div class="task-item"><span class="task-name">'+e(t.task)+progressAuthor(eq.id+'|'+t.id)+'</span><input type="date" aria-label="'+e(t.task)+' 완료일" value="'+e(state.data.Progress[eq.id+'|'+t.id]||'')+'" data-task="'+e(t.id)+'"></div>').join('')+Array.from({length:cap-tasks.length},(_,j)=>first+tasks.length+j).filter(row=>state.data.Progress[eq.id+'|blank:'+row]).map(row=>'<div class="task-item"><span class="task-name" style="color:#a96114">원본 빈 작업행 '+row+' (확인 필요)'+progressAuthor(eq.id+'|blank:'+row)+'</span><input type="date" aria-label="빈 작업행 '+row+' 완료일" value="'+e(state.data.Progress[eq.id+'|blank:'+row])+'" data-task="blank:'+row+'"></div>').join('')+(!tasks.length?'<div class="empty">등록된 작업 없음</div>':'')+'</section>'}).join('')+'</div>');
 }
-function downloads(){return header(labels.downloads,descriptions.downloads,'','EXCEL EXPORT')+'<div class="info-banner">'+ico('info')+'각 파일은 선택한 시트로 열리며, 다른 시트를 참조하는 수식과 셀 서식·인쇄 설정을 유지하기 위해 전체 통합문서 형태로 제공됩니다.</div><div class="download-page">'+[['Rate','진척률','설비별 단계별 진척률 및 셋업 요약'],['Work_Log','작업 일지','작업일, 작업 내용, 예정 작업 및 비고'],['Q_A','문의 / 답변','문의 사항, 답변, 담당자 및 처리 상태'],['Progress','작업 진행 현황','설비별 세부 작업 및 완료일'],['Equipment','설비 기준 정보','라인, 설비, EQID 및 납품일'],['Work_List','작업 목록','설비별 단위 작업, 세부 작업 및 연동키']].map(([s,title,d])=>'<section class="download-card"><span class="file-icon">'+ico('file')+'</span><h2>'+s+'</h2><strong>'+title+'</strong><p>'+d+'</p>'+down(s,'secondary','다운로드 (.xlsx)')+'</section>').join('')+'</div>'}
+function downloads(){return header(labels.downloads,descriptions.downloads,'','EXCEL EXPORT')+'<div class="info-banner">'+ico('info')+'각 파일에는 선택한 사업장 및 라인의 데이터만 포함됩니다. 수식·셀 서식·인쇄 설정을 유지하기 위해 여섯 시트의 통합문서로 제공되며, 선택한 시트로 열립니다.</div><div class="download-page">'+[['Rate','진척률','설비별 단계별 진척률 및 셋업 요약'],['Work_Log','작업 일지','작업일, 작업 내용, 예정 작업 및 비고'],['Q_A','문의 / 답변','문의 사항, 답변, 담당자 및 처리 상태'],['Progress','작업 진행 현황','설비별 세부 작업 및 완료일'],['Equipment','설비 기준 정보','라인, 설비, EQID 및 납품일'],['Work_List','작업 목록','설비별 단위 작업, 세부 작업 및 연동키']].map(([s,title,d])=>'<section class="download-card"><span class="file-icon">'+ico('file')+'</span><h2>'+s+'</h2><strong>'+title+'</strong><p>'+d+'</p>'+down(s,'secondary','다운로드 (.xlsx)')+'</section>').join('')+'</div>'}
 function render(){
  if(!state)return;let p=decodeURIComponent(location.hash.slice(1))||'dashboard';if(!labels[p]||['Users','Sites'].includes(p)&&!state.user.admin)p='dashboard';if(p!==current){current=p;page=1;search='';filters={}}
  $('#crumb').textContent=labels[p];document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('active',x.dataset.page===p));
  if(scopeSite&&scopeSite!=='__unassigned__'&&!state.sites.some(x=>x.id===scopeSite)){scopeSite='';scopeLine='';}if(scopeLine&&!linesFor(scopeSite).includes(scopeLine))scopeLine='';
  let content=p==='dashboard'?dashboard():p==='Progress'?progressPage():p==='downloads'?downloads():p==='Sites'?siteAdminPage():p==='Users'?usersPage():p==='Password'?passwordPage():recordPage(p);
- $('#main').innerHTML=scopePages.includes(p)?scopeBar()+content:content;
+ $('#main').innerHTML=(scopePages.includes(p)||['downloads','Work_List'].includes(p))?scopeBar()+content:content;
  if(p==='Users'&&members===null&&!memberError&&!memberLoading)loadMembers();
 }
 function tableRefresh(){const target=$('#tableResults');if(target){target.innerHTML=pageRows(current);$('#rowCount').textContent=filtered(current).length+'개 항목'}}
@@ -184,11 +184,18 @@ document.addEventListener('click',async ev=>{
  const link=ev.target.closest('[data-export]');if(!link)return;ev.preventDefault();
  const sheet=link.dataset.export;if(!SHEETS.includes(sheet))return;
  if(!state){showToast('로그인이 필요합니다.',true);return}
- try{link.setAttribute('aria-busy','true');showToast('원본 서식으로 엑셀을 생성 중입니다.');
+ const exportSite=scopeSite,exportLine=scopeLine;
+ try{link.setAttribute('aria-busy','true');showToast('선택한 범위의 엑셀을 생성 중입니다.');
   const s=normalize(await request('/rest/v1/rpc/setup_load',{}));
   setState(s);
   if(!templateLoaded){let encoded=await request('/rest/v1/rpc/setup_template',{});let bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));let template=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json();SEED=template.SEED;ENTRIES=template.ENTRIES;XML=template.XML;templateLoaded=true;}
-  let blob=exportBook(s.data,sheet),u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='Set-Up_'+sheet+'.xlsx';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000);
+  const scoped=Boolean(exportSite||exportLine),report=scopedExportData(s,exportSite,exportLine);
+  const scopedStrings=scoped?await readTemplateStrings():null;
+  if(!state||!session)throw new Error('로그인이 필요합니다.');
+  const safePart=v=>String(v).replace(/[\\/:*?"<>|\u0000-\u001f]/g,'_').trim().slice(0,80);
+  const name=exportSite==='__unassigned__'?'미지정':exportSite?s.sites.find(x=>x.id===exportSite)?.name:'전체사업장';
+  const suffix=scoped?'_'+[name,exportLine].filter(Boolean).map(safePart).join('_'):'';
+  let blob=exportBook(report,sheet,scopedStrings),u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='Set-Up_'+sheet+suffix+'.xlsx';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000);
   showToast('엑셀 파일이 준비되었습니다.');
  }catch(ex){showToast(ex.message,true)}finally{link.removeAttribute('aria-busy')}
 });
@@ -411,7 +418,7 @@ function businessOptions(selected,includeAll=false){
 }
 function scopeBar(){
  const lines=linesFor(scopeSite);
- return '<section class="scope-bar"><div class="scope-field"><label for="scopeSite">사업장</label><select id="scopeSite">'+businessOptions(scopeSite,true)+'</select></div><div class="scope-field"><label for="scopeLine">라인</label><select id="scopeLine"><option value="">전체 라인</option>'+lines.map(x=>'<option value="'+e(x)+'" '+(x===scopeLine?'selected':'')+'>'+e(x)+'</option>').join('')+'</select></div><span class="scope-note">엑셀 다운로드는 기존 전체 양식을 유지합니다.</span></section>';
+ return '<section class="scope-bar"><div class="scope-field"><label for="scopeSite">사업장</label><select id="scopeSite">'+businessOptions(scopeSite,true)+'</select></div><div class="scope-field"><label for="scopeLine">라인</label><select id="scopeLine"><option value="">전체 라인</option>'+lines.map(x=>'<option value="'+e(x)+'" '+(x===scopeLine?'selected':'')+'>'+e(x)+'</option>').join('')+'</select></div><span class="scope-note">엑셀 다운로드에 선택한 사업장·라인이 적용됩니다.</span></section>';
 }
 function siteAdminPage(){
  const sites=state.sites||[];
