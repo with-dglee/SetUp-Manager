@@ -13,11 +13,26 @@ const dateValid=v=>!v||(/^\d{4}-\d{2}-\d{2}$/.test(v)&&!isNaN(Date.parse(v))&&ne
 const serial=v=>String(Math.round((Date.parse(v)-Date.UTC(1899,11,30))/86400000));
 const progressKey=(eq,task)=>eq.id+'|'+task.id;
 function groupTasks(data,eq,group){return data.Work_List.filter(t=>t.model===eq.model&&t.group===group).sort((a,b)=>a.slot-b.slot)}
+// Handover is independent of the setup completion dates, keyed by immutable equipment ID.
+function handoverRecord(data,id){const all=data?.Handover;return all&&Object.hasOwn(all,id)&&all[id]&&typeof all[id]==='object'?all[id]:{};}
+function isHandedOver(data,id){return handoverRecord(data,id).completed===true;}
+function setupReady(data,eq){
+ const tasks=data.Work_List.filter(t=>t.model===eq.model&&LISTS.progressGroups.some(([g])=>g===t.group));
+ return tasks.some(t=>t.group==='셋업 완료')&&tasks.every(t=>!!data.Progress[progressKey(eq,t)]);
+}
+function handoverState(data,eq){return isHandedOver(data,eq.id)?'completed':(typeof eq.setupReady==='boolean'?eq.setupReady:setupReady(data,eq))?'waiting':'progress';}
+const handoverLabel=v=>({progress:'셋업 진행 중',waiting:'인수인계 대기',completed:'인수인계 완료'})[v]||'셋업 진행 중';
+function handoverMatches(data,eq,mode){const value=handoverState(data,eq);return !mode||mode==='all'||(mode==='active'?value!=='completed':value===mode);}
+function handoverCounts(data,rows){
+ const result={total:rows.length,progress:0,waiting:0,completed:0};
+ for(const eq of rows)result[handoverState(data,eq)]++;
+ return result;
+}
 function rates(data){
  return data.Equipment.map(eq=>{
   const counts=LISTS.progressGroups.map(([group,first,cap])=>{let tasks=groupTasks(data,eq,group);let orphan=0;for(let i=tasks.length;i<cap;i++)if(data.Progress[eq.id+'|blank:'+(first+i)])orphan++;return {group,done:tasks.filter(t=>data.Progress[progressKey(eq,t)]).length+orphan,total:tasks.length,orphan}});
   let done=counts.reduce((s,n)=>s+n.done,0),total=counts.reduce((s,n)=>s+n.total,0);
-  return {...eq,counts,done,total,pct:total?done/total:null};
+  return {...eq,counts,done,total,pct:total?done/total:null,setupReady:counts[4].total>0&&counts.every(c=>c.done-c.orphan===c.total)};
  });
 }
 function validRecord(sheet,raw,old){
@@ -294,7 +309,8 @@ function scopedExportData(snapshot,site='',line=''){
  const equipmentIds=new Set(Equipment.map(r=>r.id)),kind=new Set([...Equipment,...Work_Log,...Q_A].map(r=>r.model).filter(Boolean));
  const Work_List=compact(source.Work_List.filter(r=>kind.has(r.model)),2);
  const Progress=Object.fromEntries(Object.entries(source.Progress).filter(([key])=>equipmentIds.has(key.split('|')[0])));
- return {Equipment,Work_List,Work_Log,Q_A,Progress};
+ const Handover=Object.fromEntries(Object.entries(source.Handover||{}).filter(([id])=>equipmentIds.has(id)));
+ return {Equipment,Work_List,Work_Log,Q_A,Progress,Handover};
 }
 // Build fresh Excel formula caches from the scoped rows. No original cached values survive.
 function scopedFormulaValues(data,sheet){
@@ -368,6 +384,56 @@ async function readTemplateStrings(){
  catch{throw new Error('사업장별 엑셀 다운로드를 지원하는 최신 Edge 또는 Chrome에서 다시 시도해 주세요.');}
 }
 
+// Add handover columns to the existing Excel templates. Only Rate rows are hidden;
+// Equipment and Progress retain every actual equipment and completion record.
+function handoverColumns(xml,base,widths){
+ return xml.replace(/<cols>[\s\S]*?<\/cols>/,block=>{
+  const cells=[...block.matchAll(/<col\b[^>]*\/>/g)].map(x=>x[0]),min=c=>Number(c.match(/\bmin="(\d+)"/)[1]),max=c=>Number(c.match(/\bmax="(\d+)"/)[1]);
+  const move=(c,a,b)=>c.replace(/\bmin="\d+"/,'min="'+a+'"').replace(/\bmax="\d+"/,'max="'+b+'"');
+  const tail=cells.find(c=>min(c)<=base+1&&max(c)>=base+1),style=tail?.match(/\bs="([^"]+)"/)?.[1]||tail?.match(/\bstyle="([^"]+)"/)?.[1];
+  const out=cells.filter(c=>max(c)<=base);
+  for(let i=0;i<widths.length;i++)out.push('<col min="'+(base+i+1)+'" max="'+(base+i+1)+'" width="'+widths[i]+'"'+(style?' style="'+style+'"':'')+' customWidth="1"/>');
+  const end=base+widths.length;
+  for(const c of cells)if(max(c)>end)out.push(move(c,Math.max(min(c),end+1),max(c)));
+  return '<cols>'+out.join('')+'</cols>';
+ });
+}
+function addHandoverCells(row,values,styleLetter,span,hide=false){
+ const n=Number(row.match(/\br="(\d+)"/)?.[1]),style=[...row.matchAll(cellPattern)].find(m=>cellRef(m[0])?.[1]===styleLetter)?.[0].match(/\bs="([^"]+)"/)?.[1];
+ let h=row.match(/^<row\b[^>]*>/)[0];
+ if(h.endsWith('/>'))h=h.slice(0,-2)+'>';
+ h=h.replace(/\bspans="(\d+):\d+"/,(_,a)=>'spans="'+a+':'+span+'"');
+ if(hide)h=h.replace(/\s+hidden="[^"]*"/g,'').replace(/>$/,' hidden="1">');
+ const tail=Object.entries(values).map(([c,v])=>'<c r="'+c+n+'"'+(style?' s="'+style+'"':'')+(v===''?'/>' : ' t="inlineStr"><is><t xml:space="preserve">'+esc(v)+'</t></is></c>')).join('');
+ const old=row.endsWith('</row>')?row.slice(row.indexOf('>')+1,-6):'';
+ return h+old+tail+'</row>';
+}
+function patchHandoverEquipment(xml,data){
+ const by=new Map(rates(data).map(r=>[r.slot,r]));
+ xml=xml.replace(rowPattern,row=>{
+  const n=Number(row.match(/\br="(\d+)"/)?.[1]);
+  if(n===2)return addHandoverCells(row,{J:'인수인계 상태',K:'인수인계 완료일',L:'처리자',M:'운영부서 인수자',N:'인수인계 특이사항'},'H',14);
+  if(n<3)return row;
+  const eq=by.get(n),record=eq?handoverRecord(data,eq.id):{},completed=record.completed===true;
+  return addHandoverCells(row,{J:eq?handoverLabel(handoverState(data,eq)):'',K:completed?(record.completed_date||''):'',L:completed?(record.completed_by||''):'',M:completed?(record.recipient||''):'',N:completed?(record.note||''):''},'H',14);
+ });
+ xml=xml.replace(/(<dimension ref="B1:)I(\d+")/,(_,a,b)=>a+'N'+b);
+ return handoverColumns(xml,9,[22,17,22,23,58]);
+}
+function patchHandoverRate(xml,data){
+ const by=new Map(rates(data).map(r=>[(r.slot-3)*2+3,r])),last=(equipmentLast(data)-3)*2+4;
+ xml=xml.replace(rowPattern,row=>{
+  const n=Number(row.match(/\br="(\d+)"/)?.[1]);
+  if(n===2)return addHandoverCells(row,{L:'인수인계 상태'},'E',12);
+  if(n<3)return row;
+  const top=n%2===1?n:n-1,eq=by.get(top),done=eq&&isHandedOver(data,eq.id);
+  return addHandoverCells(row,{L:n===top&&eq?handoverLabel(handoverState(data,eq)):''},'D',12,done);
+ });
+ xml=xml.replace(/(<dimension ref="B1:)K(\d+")/,(_,a,b)=>a+'L'+b);
+ xml=copyMerges(xml,()=>Array.from({length:(last-2)/2},(_,i)=>'L'+(3+2*i)+':L'+(4+2*i)));
+ return handoverColumns(xml,11,[23]);
+}
+
 function exportBook(data,selected,scopedStrings=null){
  const lastEquipment=equipmentLast(data);
  if(lastEquipment>maxExportSlot)throw new Error('한 Excel 통합문서의 열 한도를 초과했습니다. 사업장 또는 라인을 선택해 나누어 다운로드해 주세요.');
@@ -388,9 +454,11 @@ function exportBook(data,selected,scopedStrings=null){
   if(sheet==='Progress')x=expandProgress(x,lastEquipment);
   if(SCHEMA[sheet]&&!same(data[sheet],SEED[sheet]))x=patchRecords(x,sheet,data[sheet]);
   if(sheet==='Progress')x=patchProgress(x,data);
+  if(sheet==='Equipment')x=patchHandoverEquipment(x,data);
+  if(sheet==='Rate')x=patchHandoverRate(x,data);
   if(sheet==='Work_List')x=patchModelList(x,models);
   if(sheet==='Work_Log')x=x.replace(/Work_List!\$I\$2:\$I\$11/g,'Work_List!$I$2:$I$'+(models.length+1));
-  if((scopedStrings!==null||lastEquipment>EQUIPMENT_TEMPLATE_LAST)&&['Rate','Progress','Work_List'].includes(sheet))x=refreshFormulaCaches(x,scopedFormulaValues(data,sheet));
+  if(changed&&['Rate','Progress','Work_List'].includes(sheet))x=refreshFormulaCaches(x,scopedFormulaValues(data,sheet));
   if(scopedStrings!==null){
    if(['Work_Log','Q_A'].includes(sheet)){
     // The original workbook may have hidden rows from old filter conditions.
