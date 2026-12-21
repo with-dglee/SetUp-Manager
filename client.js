@@ -168,8 +168,8 @@ async function sendEdit(b){
  try{if(!canEdit(b.sheet)||(b.action==='delete'&&!canDelete(b.sheet)))throw Error('권한이 없습니다.');let data=clone(state.data);mutate(data,b,canManageMaster(state.user));
   if(adminOnly(b.sheet)&&!state.user.admin&&JSON.stringify(data.Progress)!==JSON.stringify(state.data.Progress))throw Error('기존 완료 기록을 변경하는 기준 정보 수정은 관리자에게 문의하세요.');
   const scoped=['Equipment','Work_Log','Q_A'].includes(b.sheet);
-  let payload={p_sheet:b.sheet,p_revision:state.revision,p_data:data[b.sheet],p_progress:['Equipment','Work_List'].includes(b.sheet)?data.Progress:null};
-  if(scoped){const id=b.id||data[b.sheet].find(r=>!state.data[b.sheet].some(old=>old.id===r.id))?.id;const prev=assignment(b.sheet,id);
+  let payload={p_sheet:b.sheet,p_revision:state.revision,p_data:data[b.sheet],p_progress:['Equipment','Work_List'].includes(b.sheet)&&!same(data.Progress,state.data.Progress)?data.Progress:null};
+  if(scoped){const previousIds=b.id?null:new Set(state.data[b.sheet].map(r=>r.id));const id=b.id||data[b.sheet].find(r=>!previousIds.has(r.id))?.id;const prev=assignment(b.sheet,id);
    payload={...payload,p_record_id:id,p_site_id:b.action==='delete'?null:(b.record?._site_id??prev.site_id)||null,p_line:b.action==='delete'?null:(b.record?._site_line??prev.line)||null};
   }
   let response;

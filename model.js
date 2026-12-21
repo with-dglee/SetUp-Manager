@@ -1,8 +1,9 @@
 const SHEETS=['Rate','Progress','Work_Log','Q_A','Equipment','Work_List'];
 let SEED,ENTRIES,XML;
 const LISTS={"models": ["COSMOS-100", "COSMOS-100N", "NaVi-TM100L", "NaVi-TM200L", "ProFAST", "PGAC-10", "SOT-200B", "WIM-10", "PAMS", "WOA-683", "IFM-70", "IFM-74", "SOT-200S", "SOT-200P"], "groups": ["UT Set-Up", "Hardware Set-Up", "Performance Test", "장비 RUN", "셋업 완료", "기타 작업"], "progressGroups": [["UT Set-Up", 6, 10], ["Hardware Set-Up", 16, 13], ["Performance Test", 29, 8], ["장비 RUN", 37, 3], ["셋업 완료", 40, 1]]};
+const EQUIPMENT_TEMPLATE_LAST=32, EXCEL_MAX_COLUMNS=16384;
 const SCHEMA={
- Equipment:{fields:['line','model','serial','eqid','unit','location','delivery'],required:['line','model','eqid'],first:3,max:32},
+ Equipment:{fields:['line','model','serial','eqid','unit','location','delivery'],required:['line','model','eqid'],first:3},
  Work_List:{fields:['model','group','task','code'],required:['model','group','task','code'],first:2,max:506},
  Work_Log:{fields:['date','line','model','content','next','note'],required:['date','line','model','content'],first:3,max:5001},
  Q_A:{fields:['date','person','model','question','answer','status'],required:['date','model','question','status'],first:3,max:2000}
@@ -55,9 +56,9 @@ function mutate(data,body,admin){
  const newRow=validRecord(sheet,record,old);
  let slot=old?.slot;
  if(action==='create'){
-  if(sheet==='Equipment'){slot=spec.first;while(list.some(x=>x.slot===slot))slot++;}
+  if(sheet==='Equipment'){const used=new Set(list.map(x=>x.slot));slot=spec.first;while(used.has(slot))slot++;}
   else slot=Math.max(spec.first-1,...list.map(x=>x.slot))+1;
-  if(slot>spec.max)throw new Error('원본 엑셀 양식의 최대 입력 행을 초과했습니다.');
+  if(spec.max!==undefined&&slot>spec.max)throw new Error('원본 엑셀 양식의 최대 입력 행을 초과했습니다.');
  }
  const newId=old?.id||crypto.randomUUID();
  if(sheet==='Equipment'){
@@ -146,13 +147,115 @@ function patchModelList(xml,models){
 const canonical=v=>Array.isArray(v)?v.map(canonical):v&&typeof v==="object"?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v;
 const same=(a,b)=>JSON.stringify(canonical(a))===JSON.stringify(canonical(b));
 function activeView(xml,selected){return xml.replace(/<sheetView\b[^>]*>/g,m=>{m=m.replace(/\s+tabSelected="[^"]*"/g,'');if(selected)m=m.replace(/(\/?>)$/,' tabSelected="1"$1');return m;});}
+// Expand at export time; stored IDs and slots stay unchanged.
+const equipmentLast=data=>data.Equipment.reduce((last,r)=>Math.max(last,r.slot),EQUIPMENT_TEMPLATE_LAST);
+const maxExportSlot=2+Math.floor((EXCEL_MAX_COLUMNS-1)/2);
+const rowPattern=/<row\b[^>]*?(?:\/>|>[\s\S]*?<\/row>)/g;
+const cellPattern=/<c\b[^>]*?(?:\/>|>[\s\S]*?<\/c>)/g;
+const cellRef=c=>c.match(/\br="([A-Z]+)(\d+)"/);
+function getRow(xml,n){return [...xml.matchAll(rowPattern)].find(m=>Number(m[0].match(/\br="(\d+)"/)?.[1])===n)?.[0];}
+function moveRow(row,n){return row.replace(/\br="([A-Z]*)\d+"/g,(_,a)=>'r="'+a+n+'"');}
+function copyMerges(xml,make){
+ return xml.replace(/<mergeCells\b[^>]*>[\s\S]*?<\/mergeCells>/,block=>{
+  const refs=[...block.matchAll(/<mergeCell\b[^>]*\bref="([^"]+)"[^>]*\/>/g)].map(m=>m[1]),more=make(refs);
+  return block.replace(/\bcount="\d+"/,'count="'+(refs.length+more.length)+'"').replace('</mergeCells>',()=>more.map(ref=>'<mergeCell ref="'+ref+'"/>').join('')+'</mergeCells>');
+ });
+}
+function expandEquipment(xml,last){
+ if(last<=EQUIPMENT_TEMPLATE_LAST)return xml;
+ const lastRow=getRow(xml,32),inner=getRow(xml,31);
+ const blank=(template,n)=>{
+  const head=template.match(/^<row\b[^>]*>/)[0].replace(/\br="\d+"/,'r="'+n+'"');
+  return head+[...template.matchAll(cellPattern)].map(m=>{
+   const c=m[0],ref=cellRef(c),style=c.match(/\bs="([^"]+)"/)?.[1];
+   return '<c r="'+ref[1]+n+'"'+(style?' s="'+style+'"':'')+'/>';
+  }).join('')+'</row>';
+ };
+ // Former final row becomes an interior row, preserving its values.
+ const styles=new Map([...inner.matchAll(cellPattern)].map(m=>[cellRef(m[0])[1],m[0].match(/\bs="([^"]+)"/)?.[1]]));
+ const middle=inner.match(/^<row\b[^>]*>/)[0].replace(/\br="\d+"/,'r="32"')+
+  [...lastRow.matchAll(cellPattern)].map(m=>m[0].replace(/\bs="[^"]+"/,'s="'+styles.get(cellRef(m[0])[1])+'"')).join('')+'</row>';
+ let add=middle;for(let n=33;n<=last;n++)add+=blank(n===last?lastRow:inner,n);
+ return xml.replace(lastRow,()=>add).replace(/(<dimension ref="B1:I)32"/,(_,a)=>a+last+'"');
+}
+function expandRate(xml,last){
+ if(last<=EQUIPMENT_TEMPLATE_LAST)return xml;
+ const end=(last-3)*2+4,top=getRow(xml,61),bottom=getRow(xml,62);
+ let rows='';for(let n=63;n<=end;n+=2)rows+=moveRow(top,n)+moveRow(bottom,n+1);
+ xml=xml.replace('</sheetData>',()=>rows+'</sheetData>');
+ xml=xml.replace(/(<dimension ref="B1:K)62"/,(_,a)=>a+end+'"');
+ // ROW()-based formulas already select the correct equipment; expand INDEX extent.
+ const endCol=col(Math.max(colNum('ZZ'),2*last-3));
+ xml=xml.replace(/\$ZZ\$/g,()=>'$'+endCol+'$');
+ xml=copyMerges(xml,refs=>{
+  const base=refs.filter(r=>/^[B-E]61:[B-E]62$/.test(r)),more=[];
+  for(let n=63;n<=end;n+=2)for(const ref of base)more.push(ref.replace(/([B-E])(61|62)/g,(_,l,r)=>l+(r==='61'?n:n+1)));
+  return more;
+ });
+ xml=xml.replace(/(<conditionalFormatting\b[^>]*\bsqref=")([^"]+)(")/g,(_,a,refs,b)=>{
+  const base=refs.split(' ').filter(r=>/^[F-K]62$/.test(r)),more=[];
+  for(let n=64;n<=end;n+=2)for(const r of base)more.push(r.replace(/62$/,String(n)));
+  return a+[refs,...more].join(' ')+b;
+ });
+ return xml;
+}
+function expandProgress(xml,last){
+ if(last<=EQUIPMENT_TEMPLATE_LAST)return xml;
+ const extra=last-EQUIPMENT_TEMPLATE_LAST,delta=2*extra,endCol=61+delta;
+ const moveCell=(c,n)=>c.replace(/\br="[A-Z]+(\d+)"/,(_,r)=>'r="'+col(n)+r+'"');
+ function cloneCell(c,slot,n){
+  // Never copy the prior equipment's dates or cached values.
+  const ref=cellRef(c),s=c.match(/\bs="([^"]+)"/)?.[1],f=c.match(/<f\b[^>]*>([\s\S]*?)<\/f>/)?.[1];
+  const head='<c r="'+col(n)+ref[2]+'"'+(s?' s="'+s+'"':'');
+  if(f===undefined)return head+'/>';
+  // Last pair is BH/BI; Work_List references and $A labels remain fixed.
+  const translated=f.replace(/Equipment!\$([A-Z]+)\$32\b/g,(_,l)=>'Equipment!$'+l+'$'+slot)
+   .replace(/\b(BH|BI)(\$?\d+)\b/g,(_,l,r)=>col(colNum(l)+2*(slot-32))+r);
+  return head+'><f>'+translated+'</f><v></v></c>';
+ }
+ xml=xml.replace(rowPattern,row=>{
+  if(!row.includes('<c '))return row;
+  const cells=[...row.matchAll(cellPattern)].map(m=>m[0]),pairs=cells.filter(c=>['BH','BI'].includes(cellRef(c)?.[1]));
+  if(!pairs.length)return row;
+  let head=row.match(/^<row\b[^>]*>/)[0];
+  const before=[],after=[];
+  for(const c of cells){
+   const n=colNum(cellRef(c)[1]);
+   if(n<=61)before.push(c);
+   else if(n+delta<=EXCEL_MAX_COLUMNS)after.push(moveCell(c,n+delta));
+  }
+  for(let slot=33;slot<=last;slot++)for(const c of pairs)before.push(cloneCell(c,slot,colNum(cellRef(c)[1])+2*(slot-32)));
+  const all=before.concat(after),first=colNum(cellRef(all[0])[1]),final=colNum(cellRef(all[all.length-1])[1]);
+  head=head.replace(/\bspans="\d+:\d+"/,'spans="'+first+':'+final+'"');
+  return head+all.join('')+'</row>';
+ });
+ const dim=Math.min(EXCEL_MAX_COLUMNS,colNum('DY')+delta);
+ xml=xml.replace(/(<dimension ref="A1:)[A-Z]+61"/,(_,a)=>a+col(dim)+'61"');
+ xml=xml.replace(/<cols>[\s\S]*?<\/cols>/,block=>{
+  const cols=[...block.matchAll(/<col\b[^>]*\/>/g)].map(m=>m[0]);
+  const min=c=>Number(c.match(/\bmin="(\d+)"/)[1]),max=c=>Number(c.match(/\bmax="(\d+)"/)[1]);
+  const move=(c,a,b)=>c.replace(/\bmin="\d+"/,'min="'+a+'"').replace(/\bmax="\d+"/,'max="'+b+'"');
+  const base=cols.filter(c=>min(c)===60||min(c)===61),out=cols.filter(c=>max(c)<=61);
+  for(let n=62;n<=endCol;n+=2)out.push(move(base[0],n,n),move(base[1],n+1,n+1));
+  for(const c of cols.filter(c=>min(c)>61))if(min(c)+delta<=EXCEL_MAX_COLUMNS)out.push(move(c,min(c)+delta,Math.min(EXCEL_MAX_COLUMNS,max(c)+delta)));
+  return '<cols>'+out.join('')+'</cols>';
+ });
+ xml=copyMerges(xml,refs=>{
+  const base=refs.filter(r=>/^BH\d+:BI\d+$/.test(r)),more=[];
+  for(let s=33;s<=last;s++)for(const r of base)more.push(r.replace(/BH|BI/g,l=>col(colNum(l)+2*(s-32))));
+  return more;
+ });
+ return xml;
+}
+
 function patchProgress(xml,data){
  const changed=!same(data.Progress,SEED.Progress)||!same(data.Work_List,SEED.Work_List)||!same(data.Equipment,SEED.Equipment);
  if(!changed)return xml;
  const oldBy=new Map(SEED.Equipment.map(r=>[r.slot,r])),newBy=new Map(data.Equipment.map(r=>[r.slot,r]));
+ const last=equipmentLast(data);
  for(const [group,first,cap] of LISTS.progressGroups){
   for(let j=0;j<cap;j++){
-   let p={};for(let s=3;s<=32;s++){let eq=newBy.get(s),oldEq=oldBy.get(s);if(!eq&&!oldEq)continue;
+   let p={};for(let s=3;s<=last;s++){let eq=newBy.get(s),oldEq=oldBy.get(s);if(!eq&&!oldEq)continue;
     let task=eq&&groupTasks(data,eq,group)[j],oldTask=oldEq&&groupTasks(SEED,oldEq,group)[j];
     let cur=eq?(task?data.Progress[progressKey(eq,task)]||'':data.Progress[eq.id+'|blank:'+(first+j)]||''):'',prev=oldEq?(oldTask?SEED.Progress[progressKey(oldEq,oldTask)]||'':SEED.Progress[oldEq.id+'|blank:'+(first+j)]||''):'';
     if(cur!==prev||eq?.id!==oldEq?.id||task?.id!==oldTask?.id)p[col(3+2*(s-3))]=cur?Number(serial(cur)):'';
@@ -204,7 +307,7 @@ function scopedFormulaValues(data,sheet){
   for(const r of data.Work_List.slice().sort((a,b)=>a.slot-b.slot)){
    const key=r.model+'|'+r.group,n=(counts.get(key)||0)+1;counts.set(key,n);put('E'+r.slot,key+'|'+n);
   }
- }else for(let slot=3;slot<=32;slot++){
+ }else for(let slot=3,last=equipmentLast(data);slot<=last;slot++){
   const eq=eqBy.get(slot),counts=eq?.counts||LISTS.progressGroups.map(([group])=>({group,done:0,total:0})),total={done:eq?.done||0,total:eq?.total||0};
   if(sheet==='Rate'){
    const top=(slot-3)*2+3;
@@ -266,6 +369,8 @@ async function readTemplateStrings(){
 }
 
 function exportBook(data,selected,scopedStrings=null){
+ const lastEquipment=equipmentLast(data);
+ if(lastEquipment>maxExportSlot)throw new Error('한 Excel 통합문서의 열 한도를 초과했습니다. 사업장 또는 라인을 선택해 나누어 다운로드해 주세요.');
  let rep={}; let idx=SHEETS.indexOf(selected),models=workbookModels(data);
  let w=XML['xl/workbook.xml'].replace(/activeTab="\d+"/,'activeTab="'+idx+'"');
  const changed=scopedStrings!==null||!same(data,SEED);
@@ -278,12 +383,15 @@ function exportBook(data,selected,scopedStrings=null){
  for(let i=1;i<=6;i++){
   const key='xl/worksheets/sheet'+i+'.xml',sheet=SHEETS[i-1];
   let x=XML[key];
+  if(sheet==='Equipment')x=expandEquipment(x,lastEquipment);
+  if(sheet==='Rate')x=expandRate(x,lastEquipment);
+  if(sheet==='Progress')x=expandProgress(x,lastEquipment);
   if(SCHEMA[sheet]&&!same(data[sheet],SEED[sheet]))x=patchRecords(x,sheet,data[sheet]);
   if(sheet==='Progress')x=patchProgress(x,data);
   if(sheet==='Work_List')x=patchModelList(x,models);
   if(sheet==='Work_Log')x=x.replace(/Work_List!\$I\$2:\$I\$11/g,'Work_List!$I$2:$I$'+(models.length+1));
+  if((scopedStrings!==null||lastEquipment>EQUIPMENT_TEMPLATE_LAST)&&['Rate','Progress','Work_List'].includes(sheet))x=refreshFormulaCaches(x,scopedFormulaValues(data,sheet));
   if(scopedStrings!==null){
-   if(['Rate','Progress','Work_List'].includes(sheet))x=refreshFormulaCaches(x,scopedFormulaValues(data,sheet));
    if(['Work_Log','Q_A'].includes(sheet)){
     // The original workbook may have hidden rows from old filter conditions.
     x=x.replace(/<row\b[^>]*>/g,m=>m.replace(/\s+hidden="[^"]*"/g,''));
