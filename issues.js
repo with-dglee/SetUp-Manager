@@ -6,7 +6,7 @@ let issueWorkReady=false,issueWorkLinks={},issueWorkMissing=false;
 const issueDataPages=['dashboard','Issues','Work_Log'];
 const issueInScope=(r,site=scopeSite,line=scopeLine)=>(!site||(site==='__unassigned__'?!r.site_id:r.site_id===site))&&(!line||r.line===line);
 const issueScopeRows=()=>issueRows.filter(r=>issueInScope(r));
-const issueSiteName=r=>state?.sites?.find(s=>s.id===r.site_id)?.name||r.site_name||'미지정';
+const issueSiteName=r=>siteById(r.site_id)?siteName(r.site_id):r.site_name||'미지정';
 const issueDeviceName=r=>[r.model,r.eqid].filter(Boolean).join(' · ');
 const issueDate=v=>String(v||'').slice(0,10);
 const issueClosed=r=>r.status==='closed';
@@ -125,8 +125,8 @@ function issueModal(mode,r=null){
  submit.className='btn '+(mode==='delete'?'danger':'primary');submit.hidden=mode==='view';submit.disabled=false;
  $('#issueCancel').textContent=mode==='view'?'닫기':'취소';
  if(mode==='create'){
-  const site=scopeSite==='__unassigned__'?'':scopeSite,line=issueEquipmentAt(site,scopeLine).length?scopeLine:'';
-  fields.innerHTML='<div class="form-field full"><label for="issueFieldSite">사업장 *</label><select name="site_id" id="issueFieldSite" required>'+issueOptions(state.sites.map(s=>[s.id,s.name]),site,'사업장을 선택하세요')+'</select></div>'+
+  const site=siteIsActive(scopeSite)?scopeSite:'',line=issueEquipmentAt(site,scopeLine).length?scopeLine:'';
+  fields.innerHTML='<div class="form-field full"><label for="issueFieldSite">사업장 *</label><select name="site_id" id="issueFieldSite" required>'+issueOptions(activeSites().map(s=>[s.id,s.name]),site,'사업장을 선택하세요')+'</select></div>'+
   '<div class="form-field full"><label for="issueFieldLine">라인 *</label><select name="line" id="issueFieldLine" required>'+issueLineOptions(site,line)+'</select></div>'+
   '<div class="form-field full"><label for="issueFieldEquipment">설비 *</label><select name="equipment_id" id="issueFieldEquipment" required>'+issueEquipmentInput(site,line)+'</select></div>'+
   '<div class="form-field full"><label for="issueFieldContent">이슈 내용 *</label><textarea name="content" id="issueFieldContent" rows="5" maxlength="4000" required placeholder="발생한 이슈를 입력하세요."></textarea></div>'+

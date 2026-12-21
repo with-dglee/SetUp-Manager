@@ -21,9 +21,11 @@ const down=(s,cls='secondary',label='엑셀 다운로드')=>'<a class="btn '+cls
 const status=(v)=>'<span class="status '+(v==='완료'?'':v==='개발 中'||v==='진행 중'||v==='진행중'?'pending':'neutral')+'">'+e(v||'미정')+'</span>';
 const models=()=>[...new Set([...state.lists.models,...state.data.Equipment.map(x=>x.model),...state.data.Work_List.map(x=>x.model)])].filter(Boolean).sort();
 const adminOnly=s=>s==='Equipment'||s==='Work_List';
-const canEdit=s=>!adminOnly(s)||state.user.admin;
+const canManageMaster=user=>!!(user?.admin||user?.can_manage_master||user?.role==='manager');
+const canEdit=s=>!adminOnly(s)||canManageMaster(state.user);
+const canDelete=s=>!adminOnly(s)||state.user.admin;
 function showToast(msg,error=false){let t=$('#toast');t.textContent=msg;t.className='toast show'+(error?' error':'');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.className='toast',3500)}
-function setState(s){state=s;$('#adminNav').hidden=!s.user.admin;$('#sitesNav').hidden=!s.user.admin;if(!s.user.admin){members=null;memberError='';}$('#userEmail').textContent=s.user.email||'ChatGPT 사용자';$('#userInitial').textContent=(s.user.nickname||s.user.email||'S')[0].toUpperCase();$('#userRole').textContent=(s.user.nickname?s.user.nickname+' · ':'')+(s.user.admin?'관리자':'일반 사용자');$('#userRole').title=$('#userRole').textContent;$('#rolePill').className='role-pill'+(s.user.admin?' admin':'');$('#rolePill').innerHTML=ico(s.user.admin?'shield':'lock')+(s.user.admin?' 관리자':' 일반 사용자');$('#sync').innerHTML='<i></i> '+(s.updated_at?'동기화 완료':'원본 데이터 연결');}
+function setState(s){state=s;$('#adminNav').hidden=!s.user.admin;$('#sitesNav').hidden=!canManageMaster(s.user);if(!s.user.admin){members=null;memberError='';}$('#userEmail').textContent=s.user.email||'ChatGPT 사용자';$('#userInitial').textContent=(s.user.nickname||s.user.email||'S')[0].toUpperCase();$('#userRole').textContent=(s.user.nickname?s.user.nickname+' · ':'')+roleLabel(s.user.role||(s.user.admin?'admin':'member'));$('#userRole').title=$('#userRole').textContent;$('#rolePill').className='role-pill'+(s.user.admin?' admin':'');$('#rolePill').innerHTML=ico(canManageMaster(s.user)?'shield':'lock')+(' '+roleLabel(s.user.role||(s.user.admin?'admin':'member')));$('#sync').innerHTML='<i></i> '+(s.updated_at?'동기화 완료':'원본 데이터 연결');}
 function header(title,desc,actions='',tag=''){return '<div class="page-header"><div>'+(tag?'<div class="eyebrow">'+e(tag)+'</div>':'')+'<h1>'+e(title)+'</h1><p>'+e(desc)+'</p></div>'+(actions?'<div class="button-row">'+actions+'</div>':'')+'</div>'}
 function stat(label,value,foot,icon){return '<div class="stat"><div class="stat-top">'+e(label)+'<span class="stat-icon">'+ico(icon)+'</span></div><div class="stat-value">'+value+'</div><div class="stat-foot">'+foot+'</div></div>'}
 function mini(name,title){return '<a class="download-mini" href="#" data-export="'+e(name)+'"><span class="file-icon">'+ico('file')+'</span><span><strong>'+name+'</strong><small>'+title+' · .xlsx</small></span><span class="download-end">'+ico('download')+'</span></a>'}
@@ -56,7 +58,7 @@ function recordTable(s,rows,actions=true){
  if(!actions&&s==='Work_Log')cols=cols.filter(([k])=>['_site','date','line','model','content','created_by'].includes(k));
  let titleKey=s==='Equipment'?'model':s==='Work_List'?'task':s==='Work_Log'?'model':'question';
  const cell=(r,k)=>k==='status'?status(r[k]):e(recordValue(s,r,k))+(actions&&s==='Work_Log'&&k==='content'?issueWorkBadge(r.id):'');
- const buttons=r=>'<button class="action-btn" data-edit="'+e(r.id)+'">'+ico('edit')+' 수정</button> <button class="action-btn" data-delete="'+e(r.id)+'" aria-label="삭제">'+ico('trash')+'</button>';
+ const buttons=r=>'<button class="action-btn" data-edit="'+e(r.id)+'">'+ico('edit')+' 수정</button>'+(canDelete(s)?' <button class="action-btn" data-delete="'+e(r.id)+'" aria-label="삭제">'+ico('trash')+'</button>':'');
  return rows.length?'<div class="table-wrap desktop-table"><table><thead><tr>'+cols.map(([k,label])=>'<th>'+e(label)+'</th>').join('')+(edit?'<th>관리</th>':'')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+cols.map(([k])=>'<td'+(['content','next','note','question','answer','task','created_by','updated_by','answer_by'].includes(k)?' class="wrap-cell"':'')+'>'+cell(r,k)+'</td>').join('')+(edit?'<td>'+buttons(r)+'</td>':'')+'</tr>').join('')+'</tbody></table></div><div class="mobile-data">'+rows.map(r=>'<article class="mobile-card"><div class="mobile-card-head"><div><strong>'+e(r[titleKey])+'</strong><small>'+e(s==='Equipment'?r.line+' · EQID '+r.eqid:s==='Work_List'?r.model+' · '+r.group:s==='Work_Log'?r.date+' · '+r.line:r.date+' · '+r.model)+'</small></div>'+(r.status?status(r.status):'')+'</div><dl>'+cols.filter(([k])=>k!==titleKey&&k!=='status').map(([k,label])=>'<dt>'+e(label)+'</dt><dd>'+cell(r,k)+'</dd>').join('')+'</dl>'+(edit?'<div class="actions">'+buttons(r)+'</div>':'')+'</article>').join('')+'</div>':'<div class="empty">검색 조건에 맞는 항목이 없습니다.</div>';
 }
 function toolbar(s,rows){
@@ -74,9 +76,9 @@ function pageRows(s){
  return (s==='Rate'?rateTable(paged):recordTable(s,paged))+'<div class="pagination"><span>'+ (rows.length?((page-1)*limit+1)+'–'+Math.min(page*limit,rows.length):'0')+' / '+rows.length+'개</span><div class="page-controls"><button data-page-minus '+(page<=1?'disabled':'')+'>이전</button><span>'+page+' / '+max+'</span><button data-page-plus '+(page>=max?'disabled':'')+'>다음</button></div></div>';
 }
 function recordPage(s){
- const readOnly=adminOnly(s)&&!state.user.admin;
+ const readOnly=adminOnly(s)&&!canManageMaster(state.user);
  return header(labels[s],descriptions[s],down(s)+(s!=='Rate'&&canEdit(s)?'<button class="btn primary" data-new>'+ico('plus')+' 새 항목</button>':''),s==='Rate'?'RATE':s.replace('_',' ').toUpperCase())+
- (adminOnly(s)?'<div class="info-banner">'+ico('lock')+(readOnly?'일반 사용자는 열람과 다운로드만 할 수 있습니다. 수정은 관리자 권한이 필요합니다.':'관리자 권한으로 기준 정보를 수정할 수 있습니다. 변경 사항은 서버 및 엑셀 다운로드에 반영됩니다.')+'</div>':'')+
+ (adminOnly(s)?'<div class="info-banner">'+ico('lock')+(readOnly?'일반 사용자는 열람과 다운로드만 할 수 있습니다. 수정은 관리자 권한이 필요합니다.':state.user.admin?'관리자 권한으로 기준 정보를 수정할 수 있습니다. 변경 사항은 서버 및 엑셀 다운로드에 반영됩니다.':'중간 관리자는 기준 정보를 등록·수정할 수 있습니다. 삭제 및 기존 완료 기록 변경은 관리자만 가능합니다.')+'</div>':'')+
  '<section class="panel">'+toolbar(s,filtered(s))+'<div id="tableResults">'+pageRows(s)+'</div></section>';
 }
 function progressAuthor(key){const a=authorInfo('Progress',key);const name=a.updated_by||(state.data.Progress[key]?'미기록':'');return name?'<small class="task-author">최종 변경자: '+e(name)+'</small>':'';}
@@ -87,7 +89,7 @@ function progressPage(){
 }
 function downloads(){return header(labels.downloads,descriptions.downloads,'','EXCEL EXPORT')+'<div class="info-banner">'+ico('info')+'각 파일에는 선택한 사업장 및 라인의 데이터만 포함됩니다. 수식·셀 서식·인쇄 설정을 유지하기 위해 여섯 시트의 통합문서로 제공되며, 선택한 시트로 열립니다.</div><div class="download-page">'+[['Rate','진척률','설비별 단계별 진척률 및 셋업 요약'],['Work_Log','작업 일지','작업일, 작업 내용, 예정 작업 및 비고'],['Q_A','문의 / 답변','문의 사항, 답변, 담당자 및 처리 상태'],['Progress','작업 진행 현황','설비별 세부 작업 및 완료일'],['Equipment','설비 기준 정보','라인, 설비, EQID 및 납품일'],['Work_List','작업 목록','설비별 단위 작업, 세부 작업 및 연동키']].map(([s,title,d])=>'<section class="download-card"><span class="file-icon">'+ico('file')+'</span><h2>'+s+'</h2><strong>'+title+'</strong><p>'+d+'</p>'+down(s,'secondary','다운로드 (.xlsx)')+'</section>').join('')+'</div>'}
 function render(){
- if(!state)return;let p=decodeURIComponent(location.hash.slice(1))||'dashboard';if(!labels[p]||['Users','Sites'].includes(p)&&!state.user.admin)p='dashboard';if(p!==current){if(current==='Plan'&&!planSaving)planClear();current=p;page=1;search='';filters={}}
+ if(!state)return;let p=decodeURIComponent(location.hash.slice(1))||'dashboard';if(!labels[p]||p==='Users'&&!state.user.admin||p==='Sites'&&!canManageMaster(state.user))p='dashboard';if(p!==current){if(current==='Plan'&&!planSaving)planClear();current=p;page=1;search='';filters={}}
  $('#crumb').textContent=labels[p];document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('active',x.dataset.page===p));
  if(scopeSite&&scopeSite!=='__unassigned__'&&!state.sites.some(x=>x.id===scopeSite)){scopeSite='';scopeLine='';}if(scopeLine&&!linesFor(scopeSite).includes(scopeLine))scopeLine='';
  let content=p==='dashboard'?dashboard():p==='Calendar'?calendarPage():p==='Plan'?planPage():p==='Issues'?issuePage():p==='Progress'?progressPage():p==='downloads'?downloads():p==='Sites'?siteAdminPage():p==='Users'?usersPage():p==='Password'?passwordPage():recordPage(p);
@@ -100,7 +102,7 @@ function render(){
 function tableRefresh(){const target=$('#tableResults');if(target){target.innerHTML=pageRows(current);$('#rowCount').textContent=filtered(current).length+'개 항목'}}
 const today=()=>new Date(Date.now()+9*3600000).toISOString().slice(0,10);
 function modal(s,id,mode='edit'){
- if(!canEdit(s))return;
+ if(!canEdit(s)||(mode==='delete'&&!canDelete(s)))return;
  let row=id?state.data[s].find(x=>x.id===id):null;editing={sheet:s,id,mode};
  $('#dialogSub').textContent=s;$('#dialogTitle').textContent=mode==='delete'?'항목 삭제':id?'항목 수정':'새 항목 등록';$('#formError').textContent='';
  $('#saveDialog').textContent=mode==='delete'?'삭제':'저장';$('#saveDialog').className='btn '+(mode==='delete'?'danger':'primary');
@@ -163,7 +165,8 @@ async function load(){
 async function sendEdit(b){
  if(busy||planSaving)throw Error('저장 중입니다. 잠시 기다려 주세요.');
  busy=true;
- try{let data=clone(state.data);mutate(data,b,state.user.admin);
+ try{if(!canEdit(b.sheet)||(b.action==='delete'&&!canDelete(b.sheet)))throw Error('권한이 없습니다.');let data=clone(state.data);mutate(data,b,canManageMaster(state.user));
+  if(adminOnly(b.sheet)&&!state.user.admin&&JSON.stringify(data.Progress)!==JSON.stringify(state.data.Progress))throw Error('기존 완료 기록을 변경하는 기준 정보 수정은 관리자에게 문의하세요.');
   const scoped=['Equipment','Work_Log','Q_A'].includes(b.sheet);
   let payload={p_sheet:b.sheet,p_revision:state.revision,p_data:data[b.sheet],p_progress:['Equipment','Work_List'].includes(b.sheet)?data.Progress:null};
   if(scoped){const id=b.id||data[b.sheet].find(r=>!state.data[b.sheet].some(old=>old.id===r.id))?.id;const prev=assignment(b.sheet,id);
@@ -279,7 +282,7 @@ async function initAuth(){
 }
 // User administration and password changes.
 let members=null, memberLoading=false, memberError='', memberEdit=null, accountStatus=null, accountBusy=false;
-const roleLabel=r=>r==='admin'?'관리자':'일반 사용자';
+const roleLabel=r=>r==='admin'?'관리자':r==='manager'?'중간 관리자':'일반 사용자';
 const memberStatus=m=>m.active?m.password_change_required?'비밀번호 변경 대기':'이용 중':'이용 중지';
 const memberBadge=m=>'<span class="status '+(!m.active?'neutral':m.password_change_required?'pending':'')+'">'+memberStatus(m)+'</span>';
 const memberDate=v=>v?new Date(v).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}):'—';
@@ -316,7 +319,7 @@ function memberModal(id){
  $('#memberTitle').textContent=m?'사용자 권한 / 상태 변경':'신규 사용자 추가';
  $('#memberError').textContent='';$('#memberSave').disabled=false;$('#memberSave').textContent='저장';$('#memberSave').className='btn primary';
  $('#memberFields').innerHTML='<div class="form-field full"><label for="memberEmail">이메일</label><input id="memberEmail" name="email" type="email" maxlength="254" required '+(m?'readonly value="'+e(m.email)+'"':'autocomplete="off" placeholder="직원 이메일 주소"')+'></div>'+
- '<div class="form-field full"><label for="memberRole">권한</label><select id="memberRole" name="role"><option value="member" '+(memberEdit.role==='member'?'selected':'')+'>일반 사용자</option><option value="admin" '+(memberEdit.role==='admin'?'selected':'')+'>관리자</option></select><small class="muted">관리자는 사용자 관리 및 설비·작업 목록 수정이 가능합니다.</small></div>'+
+ '<div class="form-field full"><label for="memberRole">권한</label><select id="memberRole" name="role"><option value="member" '+(memberEdit.role==='member'?'selected':'')+'>일반 사용자</option><option value="manager" '+(memberEdit.role==='manager'?'selected':'')+'>중간 관리자</option><option value="admin" '+(memberEdit.role==='admin'?'selected':'')+'>관리자</option></select><small class="muted">중간 관리자는 기준 정보 등록·수정만 가능하며 계정 관리와 기준 정보 삭제는 관리자만 할 수 있습니다.</small></div>'+
  (m?'<div class="form-field full"><label for="memberActive">이용 상태</label><select id="memberActive"><option value="true" '+(m.active?'selected':'')+'>이용 중</option><option value="false" '+(!m.active?'selected':'')+'>이용 중지</option></select><small class="muted">이용을 중지해도 기존 업무 기록은 삭제되지 않습니다.</small></div>':
  '<div class="form-field full"><label for="memberPassword">초기 비밀번호</label><input id="memberPassword" type="password" required minlength="12" maxlength="72" autocomplete="new-password" placeholder="12자 이상"></div><div class="form-field full"><label for="memberPasswordAgain">초기 비밀번호 확인</label><input id="memberPasswordAgain" type="password" required minlength="12" maxlength="72" autocomplete="new-password"><small class="muted">초기 비밀번호를 해당 직원에게 안전하게 전달하세요. 첫 로그인 때 새 비밀번호 설정이 필요합니다.</small></div>');
  $('#memberDialog').showModal();
@@ -412,7 +415,10 @@ const siteSheet=s=>s==='Rate'||s==='Progress'?'Equipment':s;
 const assignment=(s,id)=>Object.hasOwn(state?.site_assignments?.[siteSheet(s)]||{},id)?state.site_assignments[siteSheet(s)][id]:{};
 const rowSite=(s,r)=>assignment(s,r.id).site_id||'';
 const rowLine=(s,r)=>s==='Q_A'?(assignment(s,r.id).line||''):(r.line||'');
-const siteName=id=>state?.sites?.find(x=>x.id===id)?.name||'미지정';
+const siteById=id=>state?.sites?.find(x=>x.id===id);
+const siteIsActive=id=>!!siteById(id)&&!siteById(id).inactive;
+const siteName=id=>{const x=siteById(id);return x?x.name+(x.inactive?' (비활성)':''):'미지정';};
+const activeSites=()=>(state?.sites||[]).filter(x=>!x.inactive);
 const hasSiteScope=s=>scopePages.includes(s)&&s!=='dashboard';
 const siteMatch=(s,r,site=scopeSite)=>!site||(site==='__unassigned__'?!rowSite(s,r):rowSite(s,r)===site);
 const scopeMatch=(s,r)=>!hasSiteScope(s)||(siteMatch(s,r)&&(!scopeLine||rowLine(s,r)===scopeLine));
@@ -423,27 +429,27 @@ function linesFor(site){
  return [...new Set(lines.filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko'));
 }
 function businessOptions(selected,includeAll=false){
- return (includeAll?'<option value="">전체 사업장</option><option value="__unassigned__" '+(selected==='__unassigned__'?'selected':'')+'>미지정</option>':'<option value="">미지정</option>')+(state?.sites||[]).map(x=>'<option value="'+e(x.id)+'" '+(selected===x.id?'selected':'')+'>'+e(x.name)+'</option>').join('');
+ return (includeAll?'<option value="">전체 사업장</option><option value="__unassigned__" '+(selected==='__unassigned__'?'selected':'')+'>미지정</option>':'<option value="">미지정</option>')+(state?.sites||[]).filter(x=>includeAll||!x.inactive||selected===x.id).map(x=>'<option value="'+e(x.id)+'" '+(selected===x.id?'selected':'')+'>'+e(siteName(x.id))+'</option>').join('');
 }
 function scopeBar(){
  const lines=linesFor(scopeSite);
  return '<section class="scope-bar"><div class="scope-field"><label for="scopeSite">사업장</label><select id="scopeSite">'+businessOptions(scopeSite,true)+'</select></div><div class="scope-field"><label for="scopeLine">라인</label><select id="scopeLine"><option value="">전체 라인</option>'+lines.map(x=>'<option value="'+e(x)+'" '+(x===scopeLine?'selected':'')+'>'+e(x)+'</option>').join('')+'</select></div><span class="scope-note">'+(current==='Issues'?'선택한 사업장·라인의 이슈만 표시됩니다.':'엑셀 다운로드에 선택한 사업장·라인이 적용됩니다.')+'</span></section>';
 }
 function siteAdminPage(){
- const sites=state.sites||[];
+ const allSites=state.sites||[],sites=activeSites();
  const unassigned=state.data.Equipment.filter(r=>!rowSite('Equipment',r));
  const unassignedLogs=state.data.Work_Log.filter(r=>!rowSite('Work_Log',r));
  const lines=[...new Set([...unassigned,...unassignedLogs].map(r=>r.line).filter(Boolean))].sort();
  const editingSite=sites.find(s=>s.id===siteEditId);
- const stats=sites.map(s=>{let eq=state.data.Equipment.filter(r=>rowSite('Equipment',r)===s.id);let logs=state.data.Work_Log.filter(r=>rowSite('Work_Log',r)===s.id);return '<div class="site-list-row"><div><strong>'+e(s.name)+'</strong><small>'+new Set(eq.map(r=>r.line)).size+'개 라인 · 설비 '+eq.length+'대 · 일지 '+logs.length+'건</small></div><button class="btn secondary small" data-site-edit="'+e(s.id)+'">이름 수정</button></div>'}).join('');
- return header('사업장 관리','사업장 등록 및 기존 설비의 라인별 배정이 가능합니다.')+
- '<div class="stats">'+stat('등록 사업장',number(sites.length),'사업장','equipment')+stat('미지정 설비',number(unassigned.length),'사업장 배정 필요','list')+stat('미지정 작업 일지',number(unassignedLogs.length),'기존 내용은 그대로 유지','book')+'</div>'+
- '<div class="site-admin-grid"><section class="panel"><div class="panel-head"><div><h2>사업장 목록</h2><p>사업장 이름을 수정해도 연결된 업무 기록은 유지됩니다.</p></div></div><div class="site-list">'+(stats||'<div class="empty">등록된 사업장이 없습니다.</div>')+'</div><form id="siteForm" class="site-form"><label for="siteNameInput">'+(editingSite?'사업장 이름 수정':'새 사업장 이름')+'</label><input id="siteNameInput" maxlength="60" required autocomplete="off" value="'+e(editingSite?.name||'')+'" placeholder="예: 청주사업장"><div class="button-row"><button class="btn primary" type="submit">'+(editingSite?'이름 저장':'사업장 등록')+'</button>'+(editingSite?'<button class="btn secondary" type="button" data-site-cancel>취소</button>':'')+'</div></form></section>'+
+ const stats=allSites.map(s=>{let eq=state.data.Equipment.filter(r=>rowSite('Equipment',r)===s.id);let logs=state.data.Work_Log.filter(r=>rowSite('Work_Log',r)===s.id);return '<div class="site-list-row"><div><strong>'+e(s.name)+(s.inactive?' <span class="site-inactive-tag">비활성</span>':'')+'</strong><small>'+new Set(eq.map(r=>r.line)).size+'개 라인 · 설비 '+eq.length+'대 · 일지 '+logs.length+'건</small></div><div class="site-row-actions">'+(!s.inactive?'<button class="btn secondary small" data-site-edit="'+e(s.id)+'">이름 수정</button>':'')+(state.user.admin?'<button class="btn '+(s.inactive?'secondary':'danger')+' small" data-site-toggle="'+e(s.id)+'">'+(s.inactive?'복구':'삭제')+'</button>':'')+'</div></div>'}).join('');
+ return header('사업장 관리','사업장 등록 및 기존 설비의 라인별 배정이 가능합니다. 삭제하면 기록을 보존한 채 비활성화합니다.')+
+ '<div class="stats">'+stat('활성 사업장',number(sites.length),'비활성 '+number(allSites.length-sites.length)+'개','equipment')+stat('미지정 설비',number(unassigned.length),'사업장 배정 필요','list')+stat('미지정 작업 일지',number(unassignedLogs.length),'기존 내용은 그대로 유지','book')+'</div>'+
+ '<div class="site-admin-grid"><section class="panel"><div class="panel-head"><div><h2>사업장 목록</h2><p>비활성 사업장은 기존 업무 기록이 유지되며 관리자가 복구할 수 있습니다.</p></div></div><div class="site-list">'+(stats||'<div class="empty">등록된 사업장이 없습니다.</div>')+'</div><form id="siteForm" class="site-form"><label for="siteNameInput">'+(editingSite?'사업장 이름 수정':'새 사업장 이름')+'</label><input id="siteNameInput" maxlength="60" required autocomplete="off" value="'+e(editingSite?.name||'')+'" placeholder="예: 청주사업장"><div class="button-row"><button class="btn primary" type="submit">'+(editingSite?'이름 저장':'사업장 등록')+'</button>'+(editingSite?'<button class="btn secondary" type="button" data-site-cancel>취소</button>':'')+'</div></form></section>'+
  '<section class="panel"><div class="panel-head"><div><h2>기존 라인 배정</h2><p>아직 사업장이 지정되지 않은 설비만 선택한 사업장에 배정합니다.</p></div></div><form id="assignLineForm" class="site-form"><label for="assignSite">사업장</label><select id="assignSite" required><option value="">사업장 선택</option>'+sites.map(x=>'<option value="'+e(x.id)+'">'+e(x.name)+'</option>').join('')+'</select><label for="assignLine">라인</label><select id="assignLine" required><option value="">라인 선택</option>'+lines.map(x=>'<option value="'+e(x)+'">'+e(x)+' · 설비 '+unassigned.filter(r=>r.line===x).length+'대 / 일지 '+unassignedLogs.filter(r=>r.line===x).length+'건</option>').join('')+'</select><label class="site-check"><input id="assignLogs" type="checkbox"> 같은 라인의 미지정 작업 일지도 함께 배정</label><button class="btn primary" type="submit" '+(!sites.length||!lines.length?'disabled':'')+'>라인 배정</button><small class="muted">이미 배정된 설비와 일지는 이동하지 않습니다. 문의/답변의 사업장은 개별 수정에서 지정하세요.</small></form></section></div>';
 }
 function siteField(s,row){
  const a=row?assignment(s,row.id):{};
- const selected=row?(a.site_id||''):(scopeSite&&scopeSite!=='__unassigned__'?scopeSite:'');
+ const selected=row?(a.site_id||''):(siteIsActive(scopeSite)?scopeSite:'');
  const line=s==='Q_A'?(row?a.line||'':scopeLine):'';
  return '<div class="form-field full"><label for="field-site">사업장</label><select id="field-site" name="_site_id">'+businessOptions(selected)+'</select><small class="muted">사업장을 선택하거나 미지정으로 저장할 수 있습니다.</small></div>'+(s==='Q_A'?'<div class="form-field"><label for="field-site-line">라인 (선택)</label><input id="field-site-line" name="_site_line" list="site-line-options" value="'+e(line||'')+'" maxlength="250"></div>':'')+'<datalist id="site-line-options">'+linesFor(selected||'__unassigned__').map(l=>'<option value="'+e(l)+'"></option>').join('')+'</datalist>';
 }
@@ -459,14 +465,22 @@ $('#main').addEventListener('change',event=>{
   page=1;filters={};search='';issueResetFilters();render();
  }
 });
-$('#main').addEventListener('click',event=>{
- const b=event.target.closest('button');if(!b||current!=='Sites'||!state?.user.admin||siteBusy)return;
- if(b.dataset.siteEdit){siteEditId=b.dataset.siteEdit;render();$('#siteNameInput')?.focus();}
+$('#main').addEventListener('click',async event=>{
+ const b=event.target.closest('button');if(!b||current!=='Sites'||!canManageMaster(state?.user)||siteBusy)return;
+ if(b.dataset.siteToggle){
+  if(!state.user.admin||busy||planSaving)return;
+  const site=siteById(b.dataset.siteToggle);if(!site)return;
+  const inactivate=!site.inactive;
+  if(!window.confirm(inactivate?'「'+site.name+'」 사업장을 삭제(비활성화)할까요? 기존 설비·일지·일정·이슈·Plan 기록은 보존되며 신규 등록 대상에서 제외됩니다.':'「'+site.name+'」 사업장을 복구할까요?'))return;
+  siteBusy=true;b.disabled=true;
+  try{const response=await request('/rest/v1/rpc/setup_site_set_inactive',{p_site_id:site.id,p_inactive:inactivate});siteEditId='';setState(normalize(response));calendarResetData();issueInvalidate();planClear();render();showToast(inactivate?'사업장을 비활성화했습니다.':'사업장을 복구했습니다.');}
+  catch(ex){showToast(ex.message,true);}finally{siteBusy=false;b.disabled=false;}
+ }else if(b.dataset.siteEdit){if(!siteIsActive(b.dataset.siteEdit))return;siteEditId=b.dataset.siteEdit;render();$('#siteNameInput')?.focus();}
  else if(b.hasAttribute('data-site-cancel')){siteEditId='';render();}
 });
 $('#main').addEventListener('submit',async event=>{
  const form=event.target;if(!['siteForm','assignLineForm'].includes(form.id))return;
- event.preventDefault();if(siteBusy||busy||!state?.user.admin)return;
+ event.preventDefault();if(siteBusy||busy||planSaving||!canManageMaster(state?.user))return;
  const btn=form.querySelector('button[type=submit]');btn.disabled=true;siteBusy=true;
  try{
   let response;

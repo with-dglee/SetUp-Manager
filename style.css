@@ -59,3 +59,12 @@
 .plan-actions input[type=number]{width:92px;min-height:37px;padding:6px 8px;border:1px solid #d6e0e6;border-radius:6px;background:#fff;color:#243c48}
 .plan-table .plan-day input[type=date]{width:116px;min-height:32px;border:1px solid #c5d5df;border-radius:5px;padding:4px;background:#fff;color:#294b5d;font-size:11px}
 .plan-table .plan-unassigned{color:#b0bfc8;background:#f8fafb}
+
+/* 2026-12-21: archive controls and miscellaneous schedules */
+.site-row-actions{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;flex-shrink:0}
+.site-inactive-tag{display:inline-block;color:#7a4c12;background:#fff1d7;border-radius:5px;padding:2px 6px;font-size:11px;font-weight:600}
+.cal-chip-other:not(.cal-chip-complete){background:#eee5fb;color:#6438a0;border-left-color:#9562cc}
+.cal-legend-other{display:inline-block;width:10px;height:10px;border-radius:3px;background:#9562cc}
+#calendarSiteFields{gap:9px}
+#calendarSiteFields[hidden],#calendarOtherFields[hidden]{display:none!important}
+@media(max-width:480px){.site-row-actions{max-width:48%;}.site-list-row{align-items:flex-start}}

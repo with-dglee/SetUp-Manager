@@ -34,7 +34,7 @@ function planPage(){
  const tasks=planTasks(eq),data=planData,axes=planDayAxes(eq,tasks),stats=planStats(eq,tasks),target=planTargetDays(eq,tasks),knownDates=axes.filter(Boolean).length;
  const checkedDays=new Set(tasks.flatMap(t=>planWorkDates(t))),actualDays=[...checkedDays].sort(),checkMap=new Map(data.checks.map(c=>[c.task_id+'|'+c.date,c]));
  const pending=planSaving?' disabled':'';
- const targetForm=state.user.admin?'<form id="planTargetForm"><div><label for="planTargetDays">계획 작업일수</label><input id="planTargetDays" type="number" min="1" max="366" step="1" value="'+target+'" required'+pending+'></div><button type="submit" class="btn primary"'+pending+'>일수 저장</button></form>':'<div><label>계획 작업일수</label><strong>'+target+'일</strong></div>';
+ const targetForm=canManageMaster(state.user)?'<form id="planTargetForm"><div><label for="planTargetDays">계획 작업일수</label><input id="planTargetDays" type="number" min="1" max="366" step="1" value="'+target+'" required'+pending+'></div><button type="submit" class="btn primary"'+pending+'>일수 저장</button></form>':'<div><label>계획 작업일수</label><strong>'+target+'일</strong></div>';
  const controls='<section class="panel plan-toolbar"><div class="plan-actions">'+targetForm+'<button type="button" class="btn secondary" data-plan-export'+pending+'>Plan 엑셀 다운로드</button><form id="planDateForm"><label for="planDate">작업 날짜 추가</label><input id="planDate" type="date" value="'+today()+'" required'+pending+'><button type="submit" class="btn primary"'+pending+'>날짜 추가</button></form>'+(state.user.admin?'<div><label for="planFile">Plan 엑셀 등록 / 갱신</label><input id="planFile" type="file" accept=".xlsx"'+pending+'></div>':'')+'</div><p class="muted">파란색: 계획 · 초록색: 실제 체크 · 주황색: 기존 완료일 (작업일수 미확인). 완료를 해제하면 Plan에서 생성한 완료일만 해제됩니다.</p>'+(knownDates>target?'<p class="plan-late">등록된 날짜가 목표 일수보다 많아 기존 날짜 '+knownDates+'개를 모두 표시합니다. 기록은 삭제되지 않습니다.</p>':'')+'<p class="muted">날짜가 없는 Day 열에서 날짜를 지정하거나 작업 날짜 추가를 사용하세요. 날짜는 시간순 정렬됩니다.</p></section>';
  const table='<section class="panel plan-panel"><div class="panel-head"><div><h2>설비별 Set-Up 일정표</h2><p>날짜별로 실제 작업을 체크한 후 완료 체크를 선택하세요.</p></div><span class="muted">'+tasks.length+'개 작업</span></div><div class="plan-scroll" tabindex="0"><table class="plan-table"><thead><tr><th class="plan-sticky">세부 작업</th><th>작업 주체</th><th>계획 시작</th><th>계획 종료</th><th>작업일수</th><th>최종 작업일</th><th>완료</th>'+axes.map((d,i)=>'<th class="plan-day"><small>Day '+(i+1)+'</small>'+(d?'<strong>'+e(d.slice(5).replace('-','/'))+'</strong><small>'+e(d.slice(0,4))+'</small>'+(checkedDays.has(d)?'<span class="plan-actual-index">실제 '+(actualDays.indexOf(d)+1)+'일</span>':''):'<input type="date" data-plan-slot aria-label="Day '+(i+1)+' 날짜 지정"'+pending+'>')+'</th>').join('')+'</tr></thead><tbody>'+state.lists.progressGroups.map(([g])=>{
   const rows=tasks.filter(t=>t.group===g);if(!rows.length)return '';
@@ -174,6 +174,7 @@ function planInit(){
   if(current!=='Plan'||!['planDateForm','planTargetForm'].includes(ev.target.id))return;ev.preventDefault();
   try{
    if(ev.target.id==='planTargetForm'){
+    if(!canManageMaster(state.user))throw Error('기준 정보 관리 권한이 필요합니다.');
     const n=Number($('#planTargetDays').value);
     if(!Number.isInteger(n)||n<1||n>366)throw Error('계획 작업일수는 1~366일로 입력하세요.');
     await planChange('target',null,null,null,null,n);
