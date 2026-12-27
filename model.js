@@ -298,15 +298,16 @@ function zip(entries,replace){
  return new Blob([...chunks,...central,e],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
 }
 // A download-only view. Real record IDs and stored completion dates remain unchanged.
-function scopedExportData(snapshot,site='',line=''){
+function scopedExportData(snapshot,site='',line='',region=''){
  const source=snapshot.data;
- if(!site&&!line)return source;
+ if(!site&&!line&&!region)return source;
  if(site&&site!=='__unassigned__'&&!(snapshot.sites||[]).some(s=>s.id===site))throw new Error('선택한 사업장을 찾을 수 없습니다. 새로고침 후 다시 선택해 주세요.');
  const compact=(rows,start,numberEquipment=false)=>rows.slice().sort((a,b)=>a.slot-b.slot).map((r,i)=>({...r,slot:start+i,...(numberEquipment?{no:String(i+1)}:{})}));
  const select=sheet=>(source[sheet]||[]).filter(r=>{
   const a=snapshot.site_assignments?.[sheet]?.[r.id]||{},siteId=a.site_id||'';
   const rowLine=sheet==='Q_A'?(a.line||''):(r.line||'');
-  return (!site||(site==='__unassigned__'?!siteId:siteId===site))&&(!line||rowLine===line);
+  const rowRegion=(snapshot.sites||[]).find(x=>x.id===siteId)?.region||'unclassified';
+  return (!region||region===rowRegion)&&(!site||(site==='__unassigned__'?!siteId:siteId===site))&&(!line||rowLine===line);
  });
  const Equipment=compact(select('Equipment'),3,true),Work_Log=compact(select('Work_Log'),3),Q_A=compact(select('Q_A'),3);
  const equipmentIds=new Set(Equipment.map(r=>r.id)),kind=new Set([...Equipment,...Work_Log,...Q_A].map(r=>r.model).filter(Boolean));

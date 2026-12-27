@@ -4,7 +4,7 @@ const paths={
 const ico=name=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+(paths[name]||paths.file)+'</svg>';
 document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=ico(el.dataset.icon));
 const $=s=>document.querySelector(s), e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const labels={dashboard:'대시보드',Calendar:'일정 관리',Plan:'Set-Up Plan',Issues:'이슈 관리',Rate:'진척률',Progress:'작업 진행 현황',Handover:'인수인계 관리',Work_Log:'작업 일지',Q_A:'문의 / 답변',Equipment:'설비 관리',Work_List:'작업 목록',downloads:'엑셀 다운로드',Sites:'사업장 관리',Users:'사용자 관리',Password:'비밀번호 변경'};
+const labels={Overseas_Sites:'사업장 현황',PM_Log:'PM 일지',dashboard:'대시보드',Calendar:'일정 관리',Plan:'Set-Up Plan',Issues:'이슈 관리',Rate:'진척률',Progress:'작업 진행 현황',Handover:'인수인계 관리',Work_Log:'작업 일지',Q_A:'문의 / 답변',Equipment:'설비 관리',Work_List:'작업 목록',downloads:'엑셀 다운로드',Sites:'사업장 관리',Users:'사용자 관리',Password:'비밀번호 변경'};
 const descriptions={Rate:'인수인계 전 설비의 셋업 단계 및 진행률을 확인합니다.',Progress:'설비를 선택하고 세부 작업별 시작일·완료일 및 사용 여부를 관리합니다.',Work_Log:'현장 작업 기록과 예정 작업을 관리합니다.',Q_A:'문의 사항, 답변 및 처리 상태를 관리합니다.',Equipment:'등록된 설비의 기준 정보를 조회하고 관리합니다.',Work_List:'설비 종류에 따른 단위 작업과 세부 작업을 관리합니다.',downloads:'엑셀의 원본 서식과 연동 수식을 유지하여 다운로드합니다.'};
 const cfg={
  Equipment:{fields:[['line','라인',1],['model','설비',1,'models'],['serial','S/N'],['eqid','EQID',1],['unit','호기'],['location','위치'],['delivery','납품일',0,'date']],cols:[['no','순번'],['line','라인'],['model','설비'],['serial','S/N'],['eqid','EQID'],['unit','호기'],['location','위치'],['delivery','납품일']],filters:[['model','전체 설비']]},
@@ -114,8 +114,8 @@ function downloads(){return header(labels.downloads,descriptions.downloads,'','E
 function render(){
  if(!state)return;let p=decodeURIComponent(location.hash.slice(1))||'dashboard';if(!labels[p]||p==='Users'&&!state.user.admin||p==='Sites'&&!canManageMaster(state.user))p='dashboard';if(p!==current){if(current==='Plan'&&!planSaving)planClear();current=p;page=1;search='';filters={}}
  $('#crumb').textContent=labels[p];document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('active',x.dataset.page===p));
- if(scopeSite&&scopeSite!=='__unassigned__'&&!state.sites.some(x=>x.id===scopeSite)){scopeSite='';scopeLine='';}if(scopeLine&&!linesFor(scopeSite).includes(scopeLine))scopeLine='';
- let content=p==='dashboard'?dashboard():p==='Calendar'?calendarPage():p==='Plan'?planPage():p==='Issues'?issuePage():p==='Progress'?progressPage():p==='Handover'?handoverPage():p==='downloads'?downloads():p==='Sites'?siteAdminPage():p==='Users'?usersPage():p==='Password'?passwordPage():recordPage(p);
+ if(scopeSite&&(!siteInRegion(scopeSite==='__unassigned__'?'':scopeSite,scopeRegion)||(scopeSite!=='__unassigned__'&&!state.sites.some(x=>x.id===scopeSite)))){scopeSite='';scopeLine='';}if(scopeLine&&!linesFor(scopeSite).includes(scopeLine))scopeLine='';
+ let content=p==='dashboard'?dashboard():p==='Calendar'?calendarPage():p==='Plan'?planPage():p==='Issues'?issuePage():p==='Progress'?progressPage():p==='Handover'?handoverPage():p==='downloads'?downloads():p==='Sites'?siteAdminPage():['Overseas_Sites','PM_Log'].includes(p)?overseasPlaceholder(p):p==='Users'?usersPage():p==='Password'?passwordPage():recordPage(p);
  $('#main').innerHTML=(scopePages.includes(p)||['downloads','Work_List'].includes(p))?scopeBar()+content:content;
  if(p==='Users'&&members===null&&!memberError&&!memberLoading)loadMembers();
  if(p==='Calendar')calendarEnsureLoad();
@@ -155,7 +155,7 @@ $('#main').addEventListener('change',async ev=>{let t=ev.target;if(t.dataset.fil
 let session=null,refreshing=null,templateLoaded=false;
 try{session=JSON.parse(sessionStorage.getItem('setup_session')||'null')}catch{}
 function persistSession(value){session=value;try{if(value)sessionStorage.setItem('setup_session',JSON.stringify(value));else sessionStorage.removeItem('setup_session')}catch{}}
-function openLogin(message=''){handoverClear();planClear();calendarClear();issueClear();scopeSite='';scopeLine='';siteEditId='';closeMenu();$('#firstPasswordForm')?.remove();if($('#memberDialog').open)$('#memberDialog').close();$('#memberFields').innerHTML='';memberEdit=null;members=null;memberError='';accountStatus=null;$('#main').innerHTML='';$('#appShell').hidden=true;$('#loginPanel').hidden=false;$('#loginForm').hidden=false;$('#passwordSetupForm')?.remove();$('#recoveryCodeForm')?.remove();$('#loginError').textContent=message;$('#loginPassword').value='';state=null;templateLoaded=false;SEED=ENTRIES=XML=undefined}
+function openLogin(message=''){handoverClear();planClear();calendarClear();issueClear();scopeRegion='';scopeSite='';scopeLine='';siteEditId='';closeMenu();$('#firstPasswordForm')?.remove();if($('#memberDialog').open)$('#memberDialog').close();$('#memberFields').innerHTML='';memberEdit=null;members=null;memberError='';accountStatus=null;$('#main').innerHTML='';$('#appShell').hidden=true;$('#loginPanel').hidden=false;$('#loginForm').hidden=false;$('#passwordSetupForm')?.remove();$('#recoveryCodeForm')?.remove();$('#loginError').textContent=message;$('#loginPassword').value='';state=null;templateLoaded=false;SEED=ENTRIES=XML=undefined}
 async function authRequest(path,body){
   let response=await fetch(SUPABASE_URL+'/auth/v1/'+path,{method:'POST',headers:{apikey:SUPABASE_KEY,'Content-Type':'application/json'},body:JSON.stringify(body)});
   let result=await response.json();if(!response.ok)throw Error(result.msg||result.message||result.error_description||'로그인에 실패했습니다.');
@@ -217,17 +217,17 @@ document.addEventListener('click',async ev=>{
  const link=ev.target.closest('[data-export]');if(!link)return;ev.preventDefault();
  const sheet=link.dataset.export;if(!SHEETS.includes(sheet))return;
  if(!state){showToast('로그인이 필요합니다.',true);return}
- const exportSite=scopeSite,exportLine=scopeLine;
+ const exportSite=scopeSite,exportLine=scopeLine,exportRegion=scopeRegion;
  try{link.setAttribute('aria-busy','true');showToast('선택한 범위의 엑셀을 생성 중입니다.');
   const s=normalize(await request('/rest/v1/rpc/setup_load',{}));
   setState(s);
   if(!templateLoaded){let encoded=await request('/rest/v1/rpc/setup_template',{});let bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));let template=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json();SEED=template.SEED;ENTRIES=template.ENTRIES;XML=template.XML;templateLoaded=true;}
-  const scoped=Boolean(exportSite||exportLine),report=scopedExportData(s,exportSite,exportLine);
+  const scoped=Boolean(exportRegion||exportSite||exportLine),report=scopedExportData(s,exportSite,exportLine,exportRegion);
   const scopedStrings=scoped||Object.keys(report.Task_Unused||{}).length?await readTemplateStrings():null;
   if(!state||!session)throw new Error('로그인이 필요합니다.');
   const safePart=v=>String(v).replace(/[\\/:*?"<>|\u0000-\u001f]/g,'_').trim().slice(0,80);
   const name=exportSite==='__unassigned__'?'미지정':exportSite?s.sites.find(x=>x.id===exportSite)?.name:'전체사업장';
-  const suffix=scoped?'_'+[name,exportLine].filter(Boolean).map(safePart).join('_'):'';
+  const suffix=scoped?'_'+[exportRegion?regionLabel(exportRegion):'',name,exportLine].filter(Boolean).map(safePart).join('_'):'';
   let blob=exportBook(report,sheet,scopedStrings),u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='Set-Up_'+sheet+suffix+'.xlsx';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000);
   showToast('엑셀 파일이 준비되었습니다.');
  }catch(ex){showToast(ex.message,true)}finally{link.removeAttribute('aria-busy')}
@@ -432,7 +432,22 @@ async function changePassword(event){
 $('#main').addEventListener('submit',event=>{if(event.target.id==='accountPasswordForm')changePassword(event)});
 
 // Business-site scope is independent of Excel row content.
-let scopeSite='',scopeLine='',siteEditId='',siteBusy=false;
+let scopeRegion='',scopeSite='',scopeLine='',siteEditId='',siteBusy=false;
+const REGIONS=[['domestic','국내'],['overseas','해외'],['unclassified','미분류']];
+const regionLabel=region=>REGIONS.find(([id])=>id===region)?.[1]||'미분류';
+const siteRegion=id=>siteById(id)?.region||'unclassified';
+const siteInRegion=(id,region=scopeRegion)=>!region||siteRegion(id)===region;
+function regionOptions(selected,mode='filter'){
+ const choices=mode==='filter'?[['','전체 분류'],...REGIONS]:[['','분류 선택'],...REGIONS.slice(0,2)];
+ return choices.map(([id,label])=>'<option value="'+id+'" '+(selected===id?'selected':'')+'>'+label+'</option>').join('');
+}
+function regionField(id='scopeRegion',disabled=false){
+ return '<div class="scope-field"><label for="'+id+'">사업장 분류</label><select id="'+id+'" '+(disabled?'disabled':'')+'>'+regionOptions(scopeRegion)+'</select></div>';
+}
+const siteScopeLabel=id=>{const site=siteById(id);return site?regionLabel(site.region)+' · '+siteName(id):'미지정';};
+function overseasPlaceholder(p){
+ return header(labels[p],'추후 자료 등록 예정입니다.','','해외 운영')+'<section class="panel overseas-empty"><div class="overseas-empty-icon">'+ico(p==='PM_Log'?'book':'equipment')+'</div><p>아직 등록된 자료가 없습니다.</p></section>';
+}
 const scopePages=['dashboard','Issues','Plan','Rate','Progress','Handover','Work_Log','Q_A','Equipment'];
 const siteSheet=s=>['Rate','Progress','Handover'].includes(s)?'Equipment':s;
 const assignment=(s,id)=>Object.hasOwn(state?.site_assignments?.[siteSheet(s)]||{},id)?state.site_assignments[siteSheet(s)][id]:{};
@@ -443,20 +458,23 @@ const siteIsActive=id=>!!siteById(id)&&!siteById(id).inactive;
 const siteName=id=>{const x=siteById(id);return x?x.name+(x.inactive?' (비활성)':''):'미지정';};
 const activeSites=()=>(state?.sites||[]).filter(x=>!x.inactive);
 const hasSiteScope=s=>scopePages.includes(s)&&s!=='dashboard';
-const siteMatch=(s,r,site=scopeSite)=>!site||(site==='__unassigned__'?!rowSite(s,r):rowSite(s,r)===site);
+const siteMatch=(s,r,site=scopeSite,region=scopeRegion)=>siteInRegion(rowSite(s,r),region)&&(!site||(site==='__unassigned__'?!rowSite(s,r):rowSite(s,r)===site));
 const scopeMatch=(s,r)=>!hasSiteScope(s)||(siteMatch(s,r)&&(!scopeLine||rowLine(s,r)===scopeLine));
 function scopeRows(s,rows){return rows.filter(r=>scopeMatch(s,r))}
-function linesFor(site){
- const lines=['Equipment','Work_Log','Q_A'].flatMap(s=>(state.data[s]||[]).filter(r=>siteMatch(s,r,site)).map(r=>rowLine(s,r)));
- if(['dashboard','Issues'].includes(current))lines.push(...issueRows.filter(r=>issueInScope(r,site,'')).map(r=>r.line));
+function linesFor(site,region=scopeRegion){
+ const lines=['Equipment','Work_Log','Q_A'].flatMap(s=>(state.data[s]||[]).filter(r=>siteMatch(s,r,site,region)).map(r=>rowLine(s,r)));
+ if(['dashboard','Issues'].includes(current))lines.push(...issueRows.filter(r=>issueInScope(r,site,'',region)).map(r=>r.line));
  return [...new Set(lines.filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko'));
 }
 function businessOptions(selected,includeAll=false){
- return (includeAll?'<option value="">전체 사업장</option><option value="__unassigned__" '+(selected==='__unassigned__'?'selected':'')+'>미지정</option>':'<option value="">미지정</option>')+(state?.sites||[]).filter(x=>includeAll||!x.inactive||selected===x.id).map(x=>'<option value="'+e(x.id)+'" '+(selected===x.id?'selected':'')+'>'+e(siteName(x.id))+'</option>').join('');
+ const showUnassigned=!includeAll||!scopeRegion||scopeRegion==='unclassified';
+ const first=includeAll?'<option value="">전체 사업장</option>'+(showUnassigned?'<option value="__unassigned__" '+(selected==='__unassigned__'?'selected':'')+'>미지정</option>':''):'<option value="">미지정</option>';
+ const sites=(state?.sites||[]).filter(x=>includeAll?siteInRegion(x.id):(!x.inactive||selected===x.id));
+ return first+sites.map(x=>'<option value="'+e(x.id)+'" '+(selected===x.id?'selected':'')+'>'+e(siteScopeLabel(x.id))+'</option>').join('');
 }
 function scopeBar(){
  const lines=linesFor(scopeSite);
- return '<section class="scope-bar"><div class="scope-field"><label for="scopeSite">사업장</label><select id="scopeSite">'+businessOptions(scopeSite,true)+'</select></div><div class="scope-field"><label for="scopeLine">라인</label><select id="scopeLine"><option value="">전체 라인</option>'+lines.map(x=>'<option value="'+e(x)+'" '+(x===scopeLine?'selected':'')+'>'+e(x)+'</option>').join('')+'</select></div><span class="scope-note">'+(current==='Issues'?'선택한 사업장·라인의 이슈만 표시됩니다.':'엑셀 다운로드에 선택한 사업장·라인이 적용됩니다.')+'</span></section>';
+ return '<section class="scope-bar">'+regionField()+'<div class="scope-field"><label for="scopeSite">사업장</label><select id="scopeSite">'+businessOptions(scopeSite,true)+'</select></div><div class="scope-field"><label for="scopeLine">라인</label><select id="scopeLine"><option value="">전체 라인</option>'+lines.map(x=>'<option value="'+e(x)+'" '+(x===scopeLine?'selected':'')+'>'+e(x)+'</option>').join('')+'</select></div><span class="scope-note">'+(current==='Issues'?'선택한 분류·사업장·라인의 이슈만 표시됩니다.':'엑셀 다운로드에 선택한 분류·사업장·라인이 적용됩니다.')+'</span></section>';
 }
 function siteAdminPage(){
  const allSites=state.sites||[],sites=activeSites();
@@ -464,26 +482,27 @@ function siteAdminPage(){
  const unassignedLogs=state.data.Work_Log.filter(r=>!rowSite('Work_Log',r));
  const lines=[...new Set([...unassigned,...unassignedLogs].map(r=>r.line).filter(Boolean))].sort();
  const editingSite=sites.find(s=>s.id===siteEditId);
- const stats=allSites.map(s=>{let eq=state.data.Equipment.filter(r=>rowSite('Equipment',r)===s.id);let logs=state.data.Work_Log.filter(r=>rowSite('Work_Log',r)===s.id);return '<div class="site-list-row"><div><strong>'+e(s.name)+(s.inactive?' <span class="site-inactive-tag">비활성</span>':'')+'</strong><small>'+new Set(eq.map(r=>r.line)).size+'개 라인 · 설비 '+eq.length+'대 · 일지 '+logs.length+'건</small></div><div class="site-row-actions">'+(!s.inactive?'<button class="btn secondary small" data-site-edit="'+e(s.id)+'">이름 수정</button>':'')+(state.user.admin?'<button class="btn '+(s.inactive?'secondary':'danger')+' small" data-site-toggle="'+e(s.id)+'">'+(s.inactive?'복구':'삭제')+'</button>':'')+'</div></div>'}).join('');
+ const stats=allSites.slice().sort((a,b)=>REGIONS.findIndex(([id])=>id===(a.region||'unclassified'))-REGIONS.findIndex(([id])=>id===(b.region||'unclassified'))||a.name.localeCompare(b.name,'ko')).map(s=>{let eq=state.data.Equipment.filter(r=>rowSite('Equipment',r)===s.id);let logs=state.data.Work_Log.filter(r=>rowSite('Work_Log',r)===s.id);return '<div class="site-list-row"><div><strong>'+e(s.name)+' <span class="region-tag '+e(s.region||'unclassified')+'">'+regionLabel(s.region)+'</span>'+(s.inactive?' <span class="site-inactive-tag">비활성</span>':'')+'</strong><small>'+new Set(eq.map(r=>r.line)).size+'개 라인 · 설비 '+eq.length+'대 · 일지 '+logs.length+'건</small></div><div class="site-row-actions">'+(!s.inactive?'<button class="btn secondary small" data-site-edit="'+e(s.id)+'">정보 수정</button>':'')+(state.user.admin?'<button class="btn '+(s.inactive?'secondary':'danger')+' small" data-site-toggle="'+e(s.id)+'">'+(s.inactive?'복구':'삭제')+'</button>':'')+'</div></div>'}).join('');
  return header('사업장 관리','사업장 등록 및 기존 설비의 라인별 배정이 가능합니다. 삭제하면 기록을 보존한 채 비활성화합니다.')+
  '<div class="stats">'+stat('활성 사업장',number(sites.length),'비활성 '+number(allSites.length-sites.length)+'개','equipment')+stat('미지정 설비',number(unassigned.length),'사업장 배정 필요','list')+stat('미지정 작업 일지',number(unassignedLogs.length),'기존 내용은 그대로 유지','book')+'</div>'+
- '<div class="site-admin-grid"><section class="panel"><div class="panel-head"><div><h2>사업장 목록</h2><p>비활성 사업장은 기존 업무 기록이 유지되며 관리자가 복구할 수 있습니다.</p></div></div><div class="site-list">'+(stats||'<div class="empty">등록된 사업장이 없습니다.</div>')+'</div><form id="siteForm" class="site-form"><label for="siteNameInput">'+(editingSite?'사업장 이름 수정':'새 사업장 이름')+'</label><input id="siteNameInput" maxlength="60" required autocomplete="off" value="'+e(editingSite?.name||'')+'" placeholder="예: 청주사업장"><div class="button-row"><button class="btn primary" type="submit">'+(editingSite?'이름 저장':'사업장 등록')+'</button>'+(editingSite?'<button class="btn secondary" type="button" data-site-cancel>취소</button>':'')+'</div></form></section>'+
- '<section class="panel"><div class="panel-head"><div><h2>기존 라인 배정</h2><p>아직 사업장이 지정되지 않은 설비만 선택한 사업장에 배정합니다.</p></div></div><form id="assignLineForm" class="site-form"><label for="assignSite">사업장</label><select id="assignSite" required><option value="">사업장 선택</option>'+sites.map(x=>'<option value="'+e(x.id)+'">'+e(x.name)+'</option>').join('')+'</select><label for="assignLine">라인</label><select id="assignLine" required><option value="">라인 선택</option>'+lines.map(x=>'<option value="'+e(x)+'">'+e(x)+' · 설비 '+unassigned.filter(r=>r.line===x).length+'대 / 일지 '+unassignedLogs.filter(r=>r.line===x).length+'건</option>').join('')+'</select><label class="site-check"><input id="assignLogs" type="checkbox"> 같은 라인의 미지정 작업 일지도 함께 배정</label><button class="btn primary" type="submit" '+(!sites.length||!lines.length?'disabled':'')+'>라인 배정</button><small class="muted">이미 배정된 설비와 일지는 이동하지 않습니다. 문의/답변의 사업장은 개별 수정에서 지정하세요.</small></form></section></div>';
+ '<div class="site-admin-grid"><section class="panel"><div class="panel-head"><div><h2>사업장 목록</h2><p>비활성 사업장은 기존 업무 기록이 유지되며 관리자가 복구할 수 있습니다.</p></div></div><div class="site-list">'+(stats||'<div class="empty">등록된 사업장이 없습니다.</div>')+'</div><form id="siteForm" class="site-form"><label for="siteRegionInput">사업장 분류 *</label><select id="siteRegionInput" required>'+regionOptions(editingSite?.region||'','edit')+'</select><label for="siteNameInput">'+(editingSite?'사업장 이름 수정':'새 사업장 이름')+'</label><input id="siteNameInput" maxlength="60" required autocomplete="off" value="'+e(editingSite?.name||'')+'" placeholder="예: 청주사업장"><div class="button-row"><button class="btn primary" type="submit">'+(editingSite?'정보 저장':'사업장 등록')+'</button>'+(editingSite?'<button class="btn secondary" type="button" data-site-cancel>취소</button>':'')+'</div></form></section>'+
+ '<section class="panel"><div class="panel-head"><div><h2>기존 라인 배정</h2><p>아직 사업장이 지정되지 않은 설비만 선택한 사업장에 배정합니다.</p></div></div><form id="assignLineForm" class="site-form"><label for="assignSite">사업장</label><select id="assignSite" required><option value="">사업장 선택</option>'+sites.map(x=>'<option value="'+e(x.id)+'">'+e(siteScopeLabel(x.id))+'</option>').join('')+'</select><label for="assignLine">라인</label><select id="assignLine" required><option value="">라인 선택</option>'+lines.map(x=>'<option value="'+e(x)+'">'+e(x)+' · 설비 '+unassigned.filter(r=>r.line===x).length+'대 / 일지 '+unassignedLogs.filter(r=>r.line===x).length+'건</option>').join('')+'</select><label class="site-check"><input id="assignLogs" type="checkbox"> 같은 라인의 미지정 작업 일지도 함께 배정</label><button class="btn primary" type="submit" '+(!sites.length||!lines.length?'disabled':'')+'>라인 배정</button><small class="muted">이미 배정된 설비와 일지는 이동하지 않습니다. 문의/답변의 사업장은 개별 수정에서 지정하세요.</small></form></section></div>';
 }
 function siteField(s,row){
  const a=row?assignment(s,row.id):{};
  const selected=row?(a.site_id||''):(siteIsActive(scopeSite)?scopeSite:'');
  const line=s==='Q_A'?(row?a.line||'':scopeLine):'';
- return '<div class="form-field full"><label for="field-site">사업장</label><select id="field-site" name="_site_id">'+businessOptions(selected)+'</select><small class="muted">사업장을 선택하거나 미지정으로 저장할 수 있습니다.</small></div>'+(s==='Q_A'?'<div class="form-field"><label for="field-site-line">라인 (선택)</label><input id="field-site-line" name="_site_line" list="site-line-options" value="'+e(line||'')+'" maxlength="250"></div>':'')+'<datalist id="site-line-options">'+linesFor(selected||'__unassigned__').map(l=>'<option value="'+e(l)+'"></option>').join('')+'</datalist>';
+ return '<div class="form-field full"><label for="field-site">사업장</label><select id="field-site" name="_site_id">'+businessOptions(selected)+'</select><small class="muted">사업장을 선택하거나 미지정으로 저장할 수 있습니다.</small></div>'+(s==='Q_A'?'<div class="form-field"><label for="field-site-line">라인 (선택)</label><input id="field-site-line" name="_site_line" list="site-line-options" value="'+e(line||'')+'" maxlength="250"></div>':'')+'<datalist id="site-line-options">'+linesFor(selected||'__unassigned__','').map(l=>'<option value="'+e(l)+'"></option>').join('')+'</datalist>';
 }
 $('#dialogFields').addEventListener('change',event=>{
- if(event.target.id==='field-site'){const list=$('#site-line-options');if(list)list.innerHTML=linesFor(event.target.value||'__unassigned__').map(l=>'<option value="'+e(l)+'"></option>').join('');}
+ if(event.target.id==='field-site'){const list=$('#site-line-options');if(list)list.innerHTML=linesFor(event.target.value||'__unassigned__','').map(l=>'<option value="'+e(l)+'"></option>').join('');}
 });
 $('#main').addEventListener('change',event=>{
  const t=event.target;
- if(t.id==='scopeSite'||t.id==='scopeLine'){
+ if(['scopeRegion','scopeSite','scopeLine'].includes(t.id)){
   if(current==='Plan'&&planSaving){render();return;}
-  if(t.id==='scopeSite'){scopeSite=t.value;scopeLine='';}
+  if(t.id==='scopeRegion'){scopeRegion=t.value;scopeSite='';scopeLine='';calendarEquipmentFilter='';}
+  else if(t.id==='scopeSite'){scopeSite=t.value;scopeLine='';}
   else scopeLine=t.value;
   page=1;filters={};search='';issueResetFilters();render();
  }
@@ -509,8 +528,9 @@ $('#main').addEventListener('submit',async event=>{
   let response;
   if(form.id==='siteForm'){
    const name=$('#siteNameInput').value.trim();if(!name||[...name].length>60)throw Error('사업장 이름은 1~60자로 입력해 주세요.');
-   response=await request('/rest/v1/rpc/setup_site_save',{p_site_id:siteEditId||null,p_name:name});
-   siteEditId='';showToast('사업장 이름을 저장했습니다.');
+   const region=$('#siteRegionInput').value;if(!['domestic','overseas'].includes(region))throw Error('국내 또는 해외 사업장 분류를 선택하세요.');
+   response=await request('/rest/v1/rpc/setup_site_save_v2',{p_site_id:siteEditId||null,p_name:name,p_region:region});
+   siteEditId='';showToast('사업장 정보를 저장했습니다.');
   }else{
    const id=$('#assignSite').value,line=$('#assignLine').value,logs=$('#assignLogs').checked;
    if(!id||!line)throw Error('사업장과 라인을 선택해 주세요.');

@@ -4,7 +4,7 @@ let issueRows=[],issueLoaded=false,issueLoading=false,issueError='',issueEpoch=0
 let issueStatus='',issueEquipment='',issuePageIndex=1;
 let issueWorkReady=false,issueWorkLinks={},issueWorkMissing=false;
 const issueDataPages=['dashboard','Issues','Work_Log'];
-const issueInScope=(r,site=scopeSite,line=scopeLine)=>(!site||(site==='__unassigned__'?!r.site_id:r.site_id===site))&&(!line||r.line===line);
+const issueInScope=(r,site=scopeSite,line=scopeLine,region=scopeRegion)=>siteInRegion(r.site_id,region)&&(!site||(site==='__unassigned__'?!r.site_id:r.site_id===site))&&(!line||r.line===line);
 const issueScopeRows=()=>issueRows.filter(r=>issueInScope(r));
 const issueSiteName=r=>siteById(r.site_id)?siteName(r.site_id):r.site_name||'미지정';
 const issueDeviceName=r=>[r.model,r.eqid].filter(Boolean).join(' · ');
@@ -126,7 +126,7 @@ function issueModal(mode,r=null){
  $('#issueCancel').textContent=mode==='view'?'닫기':'취소';
  if(mode==='create'){
   const site=siteIsActive(scopeSite)?scopeSite:'',line=issueEquipmentAt(site,scopeLine).length?scopeLine:'';
-  fields.innerHTML='<div class="form-field full"><label for="issueFieldSite">사업장 *</label><select name="site_id" id="issueFieldSite" required>'+issueOptions(activeSites().map(s=>[s.id,s.name]),site,'사업장을 선택하세요')+'</select></div>'+
+  fields.innerHTML='<div class="form-field full"><label for="issueFieldSite">사업장 *</label><select name="site_id" id="issueFieldSite" required>'+issueOptions(activeSites().map(s=>[s.id,siteScopeLabel(s.id)]),site,'사업장을 선택하세요')+'</select></div>'+
   '<div class="form-field full"><label for="issueFieldLine">라인 *</label><select name="line" id="issueFieldLine" required>'+issueLineOptions(site,line)+'</select></div>'+
   '<div class="form-field full"><label for="issueFieldEquipment">설비 *</label><select name="equipment_id" id="issueFieldEquipment" required>'+issueEquipmentInput(site,line)+'</select></div>'+
   '<div class="form-field full"><label for="issueFieldContent">이슈 내용 *</label><textarea name="content" id="issueFieldContent" rows="5" maxlength="4000" required placeholder="발생한 이슈를 입력하세요."></textarea></div>'+
@@ -177,7 +177,7 @@ function issueInit(){
    await request('/rest/v1/rpc/setup_issue_save',{p_action:mode,p_id:r?.id||null,p_version:r?.version||null,p_issue:payload});
    if(!state||issueEdit!==edit)return;
    issueSaving=false;issueClose();
-   if(mode==='create'){scopeSite=payload.site_id;scopeLine=payload.line;issueResetFilters();}
+   if(mode==='create'){scopeSite=payload.site_id;if(!siteInRegion(scopeSite))scopeRegion=siteRegion(scopeSite);scopeLine=payload.line;issueResetFilters();}
    issueInvalidate();render();showToast(mode==='complete'?'조치 완료했습니다.':mode==='delete'?'이슈를 삭제했습니다.':'이슈를 저장했습니다.');
   }catch(ex){if(issueEdit===edit)$('#issueDialogError').textContent=ex.message||'저장하지 못했습니다.';}
   finally{if(issueEdit===edit||!issueEdit){issueSaving=false;$('#issueSubmit').disabled=false;}}
