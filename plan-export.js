@@ -16,7 +16,7 @@ function planBuildWorkbook(eq,tasks,data,snapshot){
  const progress=snapshot.data.Progress||{},items=data.items||{},checks=data.checks||[];
  const done=t=>progress[eq.id+'|'+t.id]||'',work=t=>[...new Set(checks.filter(c=>c.task_id===t.id).map(c=>c.date))].sort();
  const dateset=new Set(data.dates||[]);
- for(const t of tasks){for(const d of items[t.id]?.dates||[])dateset.add(d);for(const d of work(t))dateset.add(d);if(done(t))dateset.add(done(t));}
+ for(const t of tasks){const actualStart=taskStart(snapshot.data,eq,t);if(actualStart)dateset.add(actualStart);for(const d of items[t.id]?.dates||[])dateset.add(d);for(const d of work(t))dateset.add(d);if(done(t))dateset.add(done(t));}
  const dates=[...dateset].filter(d=>dateValid(d)).sort(),target=planTargetDays(eq,tasks,data);
  const axes=dates.concat(Array(Math.max(0,target-dates.length)).fill(''));
  const lastDay=10+axes.length,countCol=lastDay+1,finalCol=countCol+1,lastCol=col(finalCol),countLetter=col(countCol),lastDayCol=col(lastDay);
@@ -55,7 +55,7 @@ function planBuildWorkbook(eq,tasks,data,snapshot){
    const row=[c(r,2,index===0?group:'',index===0?105:index===list.length-1?107:106),
     c(r,3,code,codeStyle),c(r,4,t.task,nameStyle),c(r,5,p.owner||'',centerStyle),
     c(r,6,planXlsxDate(p.start),dateStyle),c(r,7,planXlsxDate(p.end),dateStyle),
-    c(r,8,planXlsxDate(actual[0]),dateStyle),c(r,9,planXlsxDate(completed),dateStyle),c(r,10,completed?1:0,PLAN_EXPORT_XF['percent_'+section])];
+    c(r,8,planXlsxDate(taskStart(snapshot.data,eq,t)||actual[0]),dateStyle),c(r,9,planXlsxDate(completed),dateStyle),c(r,10,completed?1:0,PLAN_EXPORT_XF['percent_'+section])];
    axes.forEach((d,i)=>{
     const planned=Boolean(d&&p.dates?.includes(d)),isActual=Boolean(d&&actual.includes(d)),isLegacy=Boolean(d&&legacy&&d===completed);
     const kind=isActual?(planned?'both':'actual'):isLegacy?(planned?'planlegacy':'legacy'):planned?'plan':'';

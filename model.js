@@ -12,12 +12,15 @@ const clone=x=>JSON.parse(JSON.stringify(x));
 const dateValid=v=>!v||(/^\d{4}-\d{2}-\d{2}$/.test(v)&&!isNaN(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v&&v>='1900-01-01');
 const serial=v=>String(Math.round((Date.parse(v)-Date.UTC(1899,11,30))/86400000));
 const progressKey=(eq,task)=>eq.id+'|'+task.id;
-function groupTasks(data,eq,group){return data.Work_List.filter(t=>t.model===eq.model&&t.group===group).sort((a,b)=>a.slot-b.slot)}
+function taskUnused(data,eq,t){return data.Task_Unused?.[progressKey(eq,t)]===true;}
+function taskStart(data,eq,t){return data.Task_Start?.[progressKey(eq,t)]||'';}
+function allGroupTasks(data,eq,group){return data.Work_List.filter(t=>t.model===eq.model&&t.group===group).sort((a,b)=>a.slot-b.slot)}
+function groupTasks(data,eq,group){return allGroupTasks(data,eq,group).filter(t=>!taskUnused(data,eq,t));}
 // Handover is independent of the setup completion dates, keyed by immutable equipment ID.
 function handoverRecord(data,id){const all=data?.Handover;return all&&Object.hasOwn(all,id)&&all[id]&&typeof all[id]==='object'?all[id]:{};}
 function isHandedOver(data,id){return handoverRecord(data,id).completed===true;}
 function setupReady(data,eq){
- const tasks=data.Work_List.filter(t=>t.model===eq.model&&LISTS.progressGroups.some(([g])=>g===t.group));
+ const tasks=data.Work_List.filter(t=>t.model===eq.model&&!taskUnused(data,eq,t)&&LISTS.progressGroups.some(([g])=>g===t.group));
  return tasks.some(t=>t.group==='셋업 완료')&&tasks.every(t=>!!data.Progress[progressKey(eq,t)]);
 }
 function handoverState(data,eq){return isHandedOver(data,eq.id)?'completed':(typeof eq.setupReady==='boolean'?eq.setupReady:setupReady(data,eq))?'waiting':'progress';}
@@ -30,7 +33,7 @@ function handoverCounts(data,rows){
 }
 function rates(data){
  return data.Equipment.map(eq=>{
-  const counts=LISTS.progressGroups.map(([group,first,cap])=>{let tasks=groupTasks(data,eq,group);let orphan=0;for(let i=tasks.length;i<cap;i++)if(data.Progress[eq.id+'|blank:'+(first+i)])orphan++;return {group,done:tasks.filter(t=>data.Progress[progressKey(eq,t)]).length+orphan,total:tasks.length,orphan}});
+  const counts=LISTS.progressGroups.map(([group,first,cap])=>{let tasks=groupTasks(data,eq,group);let orphan=0;for(let i=allGroupTasks(data,eq,group).length;i<cap;i++)if(data.Progress[eq.id+'|blank:'+(first+i)])orphan++;return {group,done:tasks.filter(t=>data.Progress[progressKey(eq,t)]).length+orphan,total:tasks.length,orphan}});
   let done=counts.reduce((s,n)=>s+n.done,0),total=counts.reduce((s,n)=>s+n.total,0);
   return {...eq,counts,done,total,pct:total?done/total:null,setupReady:counts[4].total>0&&counts.every(c=>c.done-c.orphan===c.total)};
  });
@@ -50,7 +53,7 @@ function mutate(data,body,admin){
   const eq=data.Equipment.find(x=>x.id===body.equipmentId),task=data.Work_List.find(x=>x.id===body.taskId);
   let blankRow=typeof body.taskId==='string'&&body.taskId.startsWith('blank:')?Number(body.taskId.slice(6)):0;
   let blankGroup=LISTS.progressGroups.find(([g,start,cap])=>blankRow>=start&&blankRow<start+cap);
-  let allowedBlank=eq&&blankGroup&&blankRow>=blankGroup[1]+groupTasks(data,eq,blankGroup[0]).length&&data.Progress[eq.id+'|'+body.taskId];
+  let allowedBlank=eq&&blankGroup&&blankRow>=blankGroup[1]+allGroupTasks(data,eq,blankGroup[0]).length&&data.Progress[eq.id+'|'+body.taskId];
   if(!eq||(!allowedBlank&&(!task||eq.model!==task.model||!LISTS.progressGroups.some(x=>x[0]===task.group))))throw new Error('작업을 찾을 수 없습니다.');
   if(typeof body.date!=='string'||!dateValid(body.date))throw new Error('날짜를 확인해 주세요.');
   const key=eq.id+'|'+body.taskId;if(body.date)data.Progress[key]=body.date;else delete data.Progress[key];
@@ -271,7 +274,7 @@ function patchProgress(xml,data){
  for(const [group,first,cap] of LISTS.progressGroups){
   for(let j=0;j<cap;j++){
    let p={};for(let s=3;s<=last;s++){let eq=newBy.get(s),oldEq=oldBy.get(s);if(!eq&&!oldEq)continue;
-    let task=eq&&groupTasks(data,eq,group)[j],oldTask=oldEq&&groupTasks(SEED,oldEq,group)[j];
+    let task=eq&&allGroupTasks(data,eq,group)[j],oldTask=oldEq&&allGroupTasks(SEED,oldEq,group)[j];
     let cur=eq?(task?data.Progress[progressKey(eq,task)]||'':data.Progress[eq.id+'|blank:'+(first+j)]||''):'',prev=oldEq?(oldTask?SEED.Progress[progressKey(oldEq,oldTask)]||'':SEED.Progress[oldEq.id+'|blank:'+(first+j)]||''):'';
     if(cur!==prev||eq?.id!==oldEq?.id||task?.id!==oldTask?.id)p[col(3+2*(s-3))]=cur?Number(serial(cur)):'';
    }
@@ -310,9 +313,39 @@ function scopedExportData(snapshot,site='',line=''){
  const Work_List=compact(source.Work_List.filter(r=>kind.has(r.model)),2);
  const Progress=Object.fromEntries(Object.entries(source.Progress).filter(([key])=>equipmentIds.has(key.split('|')[0])));
  const Handover=Object.fromEntries(Object.entries(source.Handover||{}).filter(([id])=>equipmentIds.has(id)));
- return {Equipment,Work_List,Work_Log,Q_A,Progress,Handover};
+ const restrict=key=>Object.fromEntries(Object.entries(source[key]||{}).filter(([id])=>equipmentIds.has(id.split('|')[0])));
+ return {Equipment,Work_List,Work_Log,Q_A,Progress,Handover,Task_Unused:restrict('Task_Unused'),Task_Start:restrict('Task_Start')};
 }
 // Build fresh Excel formula caches from the scoped rows. No original cached values survive.
+function exportWorkList(data){return data.Work_List.filter(t=>{const eq=data.Equipment.filter(e=>e.model===t.model);return !eq.length||eq.some(e=>!taskUnused(data,e,t));});}
+function patchTaskExport(xml,data){
+ const by=new Map(data.Equipment.filter(eq=>Object.keys(data.Task_Unused||{}).some(k=>k.startsWith(eq.id+'|')&&data.Task_Unused[k]===true)).map(e=>[e.slot,e]));
+ const last=equipmentLast(data);
+ for(const [group,first,cap] of LISTS.progressGroups){
+  for(let j=0;j<cap;j++){
+   const patch={};for(let slot=3;slot<=last;slot++){
+    const eq=by.get(slot);if(!eq)continue;
+    const t=groupTasks(data,eq,group)[j],all=allGroupTasks(data,eq,group);
+    const letter=col(2+2*(slot-3)),dateCol=col(3+2*(slot-3));
+    patch[letter]=t?.task||'';
+    const day=t?data.Progress[progressKey(eq,t)]:j>=all.length?data.Progress[eq.id+'|blank:'+(first+j)]:'';
+    patch[dateCol]=day?Number(serial(day)):'';
+   }xml=rowXML(xml,first+j,patch);
+  }
+ }
+ // Preserve the existing progress template, add a separate start-date section below it.
+ const starts={A:'작업 시작일'},heads={A:'세부 작업 / 시작일'};
+ for(const eq of data.Equipment){const n=2+2*(eq.slot-3);heads[col(n)]=eq.model+' · '+eq.eqid;heads[col(n+1)]='작업 시작일';}
+ xml=rowXML(xml,63,starts);xml=rowXML(xml,64,heads);
+ let row=65;
+ for(const [group,first,cap] of LISTS.progressGroups){
+  for(let j=0;j<cap;j++){
+   const patch={A:j===0?group:''};for(const eq of data.Equipment){const t=groupTasks(data,eq,group)[j];if(!t)continue;const n=2+2*(eq.slot-3);patch[col(n)]=t.task;const start=taskStart(data,eq,t);patch[col(n+1)]=start?Number(serial(start)):'';}
+   xml=rowXML(xml,row++,patch,6);
+  }
+ }
+ return xml.replace(/(<dimension ref="A1:[A-Z]+)\d+"/,(_,a)=>a+(row-1)+'"');
+}
 function scopedFormulaValues(data,sheet){
  const out=new Map(),put=(ref,val)=>out.set(ref,val);
  const eqBy=new Map(rates(data).map(r=>[r.slot,r]));
@@ -439,7 +472,8 @@ function exportBook(data,selected,scopedStrings=null){
  if(lastEquipment>maxExportSlot)throw new Error('한 Excel 통합문서의 열 한도를 초과했습니다. 사업장 또는 라인을 선택해 나누어 다운로드해 주세요.');
  let rep={}; let idx=SHEETS.indexOf(selected),models=workbookModels(data);
  let w=XML['xl/workbook.xml'].replace(/activeTab="\d+"/,'activeTab="'+idx+'"');
- const changed=scopedStrings!==null||!same(data,SEED);
+ w=w.replace(/(Progress!\$[A-Z]+\$\d+:\$[A-Z]+\$)61\b/g,(_,a)=>a+'99');
+ const changed=true;
  if(changed){
   w=w.replace(/(<calcPr\b[^>]*?)(\s*\/?>)/,(_,a,b)=>a.replace(/\s+(fullCalcOnLoad|forceFullCalc)="[^"]*"/g,'')+' fullCalcOnLoad="1" forceFullCalc="1"'+b);
   const last=Math.max(237,...data.Work_List.map(x=>x.slot));
@@ -453,12 +487,17 @@ function exportBook(data,selected,scopedStrings=null){
   if(sheet==='Rate')x=expandRate(x,lastEquipment);
   if(sheet==='Progress')x=expandProgress(x,lastEquipment);
   if(SCHEMA[sheet]&&!same(data[sheet],SEED[sheet]))x=patchRecords(x,sheet,data[sheet]);
-  if(sheet==='Progress')x=patchProgress(x,data);
+  if(sheet==='Progress'){x=patchProgress(x,data);x=patchTaskExport(x,data);}
+  if(sheet==='Work_List'&&Object.keys(data.Task_Unused||{}).length)x=patchRecords(XML[key],sheet,exportWorkList(data));
   if(sheet==='Equipment')x=patchHandoverEquipment(x,data);
   if(sheet==='Rate')x=patchHandoverRate(x,data);
   if(sheet==='Work_List')x=patchModelList(x,models);
   if(sheet==='Work_Log')x=x.replace(/Work_List!\$I\$2:\$I\$11/g,'Work_List!$I$2:$I$'+(models.length+1));
-  if(changed&&['Rate','Progress','Work_List'].includes(sheet))x=refreshFormulaCaches(x,scopedFormulaValues(data,sheet));
+  if(changed&&['Rate','Progress','Work_List'].includes(sheet))x=refreshFormulaCaches(x,scopedFormulaValues(sheet==='Work_List'?{...data,Work_List:exportWorkList(data)}:data,sheet));
+  if(sheet==='Progress'&&Object.keys(data.Task_Unused||{}).length){
+   const values=scopedFormulaValues(data,'Progress');
+   for(let r=43;r<=60;r++){const patch={};for(const eq of data.Equipment.filter(eq=>Object.keys(data.Task_Unused||{}).some(k=>k.startsWith(eq.id+'|')&&data.Task_Unused[k]===true))){const letter=col(2+2*(eq.slot-3));const v=values.get(letter+r);if(v!==undefined)patch[letter]=v;}x=rowXML(x,r,patch);}
+  }
   if(scopedStrings!==null){
    if(['Work_Log','Q_A'].includes(sheet)){
     // The original workbook may have hidden rows from old filter conditions.

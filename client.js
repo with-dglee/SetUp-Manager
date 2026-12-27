@@ -5,7 +5,7 @@ const ico=name=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+(paths[name]||pat
 document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=ico(el.dataset.icon));
 const $=s=>document.querySelector(s), e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const labels={dashboard:'대시보드',Calendar:'일정 관리',Plan:'Set-Up Plan',Issues:'이슈 관리',Rate:'진척률',Progress:'작업 진행 현황',Handover:'인수인계 관리',Work_Log:'작업 일지',Q_A:'문의 / 답변',Equipment:'설비 관리',Work_List:'작업 목록',downloads:'엑셀 다운로드',Sites:'사업장 관리',Users:'사용자 관리',Password:'비밀번호 변경'};
-const descriptions={Rate:'인수인계 전 설비의 셋업 단계 및 진행률을 확인합니다.',Progress:'설비를 선택하고 세부 작업별 완료일을 기록합니다.',Work_Log:'현장 작업 기록과 예정 작업을 관리합니다.',Q_A:'문의 사항, 답변 및 처리 상태를 관리합니다.',Equipment:'등록된 설비의 기준 정보를 조회하고 관리합니다.',Work_List:'설비 종류에 따른 단위 작업과 세부 작업을 관리합니다.',downloads:'엑셀의 원본 서식과 연동 수식을 유지하여 다운로드합니다.'};
+const descriptions={Rate:'인수인계 전 설비의 셋업 단계 및 진행률을 확인합니다.',Progress:'설비를 선택하고 세부 작업별 시작일·완료일 및 사용 여부를 관리합니다.',Work_Log:'현장 작업 기록과 예정 작업을 관리합니다.',Q_A:'문의 사항, 답변 및 처리 상태를 관리합니다.',Equipment:'등록된 설비의 기준 정보를 조회하고 관리합니다.',Work_List:'설비 종류에 따른 단위 작업과 세부 작업을 관리합니다.',downloads:'엑셀의 원본 서식과 연동 수식을 유지하여 다운로드합니다.'};
 const cfg={
  Equipment:{fields:[['line','라인',1],['model','설비',1,'models'],['serial','S/N'],['eqid','EQID',1],['unit','호기'],['location','위치'],['delivery','납품일',0,'date']],cols:[['no','순번'],['line','라인'],['model','설비'],['serial','S/N'],['eqid','EQID'],['unit','호기'],['location','위치'],['delivery','납품일']],filters:[['model','전체 설비']]},
  Work_List:{fields:[['model','설비',1,'models'],['group','단위 작업',1,'groups'],['task','세부 작업',1,'textarea'],['code','작업코드',1]],cols:[['model','설비'],['group','단위 작업'],['task','세부 작업'],['code','작업코드'],['key','연동키']],filters:[['model','전체 설비'],['group','전체 단위 작업']]},
@@ -56,11 +56,12 @@ function recordValue(s,r,k){if(k==='_handover_date'){const h=handoverRecord(stat
 function recordTable(s,rows,actions=true){
  let cols=cfg[s].cols,edit=actions&&canEdit(s),showActions=edit||(actions&&s==='Equipment');if(['Equipment','Work_Log','Q_A'].includes(s))cols=[['_site','사업장'],...(s==='Q_A'?[['_line','라인']]:[]),...cols];
  if(s==='Equipment')cols=[...cols,['_handover','인수인계 상태'],['_handover_date','인수인계 완료일']];
- if(!actions&&s==='Work_Log')cols=cols.filter(([k])=>['_site','date','line','model','content','created_by'].includes(k));
+ if(s==='Work_Log')cols=cols.filter(([k])=>!['created_by','updated_by'].includes(k));
+ if(!actions&&s==='Work_Log')cols=cols.filter(([k])=>['_site','date','line','model','content'].includes(k));
  let titleKey=s==='Equipment'?'model':s==='Work_List'?'task':s==='Work_Log'?'model':'question';
- const cell=(r,k)=>k==='_handover'?handoverBadge(r):k==='status'?status(r[k]):e(recordValue(s,r,k))+(actions&&s==='Work_Log'&&k==='content'?issueWorkBadge(r.id):'');
+ const cell=(r,k)=>s==='Work_Log'&&k==='date'?e(r.date)+'<small class="log-authors">작성: '+e(recordValue(s,r,'created_by'))+'<br>수정: '+e(recordValue(s,r,'updated_by'))+'</small>':k==='_handover'?handoverBadge(r):k==='status'?status(r[k]):e(recordValue(s,r,k))+(actions&&s==='Work_Log'&&k==='content'?issueWorkBadge(r.id):'');
  const buttons=r=>(s==='Equipment'?handoverButton(r,'인수인계')+' ':'')+(edit?'<button class="action-btn" data-edit="'+e(r.id)+'">'+ico('edit')+' 수정</button>'+(canDelete(s)?' <button class="action-btn" data-delete="'+e(r.id)+'" aria-label="삭제">'+ico('trash')+'</button>':''):'');
- return rows.length?'<div class="table-wrap desktop-table"><table><thead><tr>'+cols.map(([k,label])=>'<th>'+e(label)+'</th>').join('')+(showActions?'<th>관리</th>':'')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+cols.map(([k])=>'<td'+(['content','next','note','question','answer','task','created_by','updated_by','answer_by'].includes(k)?' class="wrap-cell"':'')+'>'+cell(r,k)+'</td>').join('')+(showActions?'<td>'+buttons(r)+'</td>':'')+'</tr>').join('')+'</tbody></table></div><div class="mobile-data">'+rows.map(r=>'<article class="mobile-card"><div class="mobile-card-head"><div><strong>'+e(r[titleKey])+'</strong><small>'+e(s==='Equipment'?r.line+' · EQID '+r.eqid:s==='Work_List'?r.model+' · '+r.group:s==='Work_Log'?r.date+' · '+r.line:r.date+' · '+r.model)+'</small></div>'+(r.status?status(r.status):'')+'</div><dl>'+cols.filter(([k])=>k!==titleKey&&k!=='status').map(([k,label])=>'<dt>'+e(label)+'</dt><dd>'+cell(r,k)+'</dd>').join('')+'</dl>'+(showActions?'<div class="actions">'+buttons(r)+'</div>':'')+'</article>').join('')+'</div>':'<div class="empty">검색 조건에 맞는 항목이 없습니다.</div>';
+ return rows.length?'<div class="table-wrap desktop-table"><table><thead><tr>'+cols.map(([k,label])=>'<th>'+e(label)+'</th>').join('')+(showActions?'<th>관리</th>':'')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+cols.map(([k])=>'<td'+(['content','next','note','question','answer','task','created_by','updated_by','answer_by'].includes(k)?' class="wrap-cell"':'')+'>'+cell(r,k)+'</td>').join('')+(showActions?'<td>'+buttons(r)+'</td>':'')+'</tr>').join('')+'</tbody></table></div><div class="mobile-data">'+rows.map(r=>'<article class="mobile-card"><div class="mobile-card-head"><div><strong>'+e(r[titleKey])+'</strong><small>'+e(s==='Equipment'?r.line+' · EQID '+r.eqid:s==='Work_List'?r.model+' · '+r.group:s==='Work_Log'?r.line:r.date+' · '+r.model)+'</small></div>'+(r.status?status(r.status):'')+'</div><dl>'+cols.filter(([k])=>k!==titleKey&&k!=='status').map(([k,label])=>'<dt>'+e(label)+'</dt><dd>'+cell(r,k)+'</dd>').join('')+'</dl>'+(showActions?'<div class="actions">'+buttons(r)+'</div>':'')+'</article>').join('')+'</div>':'<div class="empty">검색 조건에 맞는 항목이 없습니다.</div>';
 }
 function toolbar(s,rows){
  const rateLike=s==='Rate'||s==='Handover',hasHandover=rateLike||s==='Equipment';
@@ -92,10 +93,22 @@ function recordPage(s){
  '<section class="panel">'+toolbar(s,filtered(s))+'<div id="tableResults">'+pageRows(s)+'</div></section>';
 }
 function progressAuthor(key){const a=authorInfo('Progress',key);const name=a.updated_by||(state.data.Progress[key]?'미기록':'');return name?'<small class="task-author">최종 변경자: '+e(name)+'</small>':'';}
+function progressTaskRow(eq,t){
+ const k=progressKey(eq,t),unused=taskUnused(state.data,eq,t),locked=isHandedOver(state.data,eq.id);
+ const disabled=unused||locked?' disabled':'';
+ return '<div class="task-item task-dates '+(unused?'task-unused':'')+'"><span class="task-name">'+e(t.task)+progressAuthor(k)+'</span><label class="task-use"><input type="checkbox" data-task-use="'+e(t.id)+'" '+(!unused?'checked':'')+(!canManageMaster(state.user)||locked||t.group==='셋업 완료'?' disabled':'')+'> '+(unused?'미사용':'사용')+'</label><label>시작일<input type="date" aria-label="'+e(t.task)+' 시작일" value="'+e(taskStart(state.data,eq,t))+'" data-task-start="'+e(t.id)+'"'+disabled+'></label><label>완료일<input type="date" aria-label="'+e(t.task)+' 완료일" value="'+e(state.data.Progress[k]||'')+'" data-task="'+e(t.id)+'"'+disabled+'></label></div>';
+}
+async function saveTaskSetting(action,task,value){
+ if(busy||planSaving)throw Error('저장 중입니다. 잠시 기다려 주세요.');
+ busy=true;try{
+  const r=await request('/rest/v1/rpc/setup_task_setting',{p_revision:state.revision,p_equipment_id:equipmentId,p_task_id:task,p_action:action,p_value:value});
+  setState(normalize(r));planClear();render();showToast('변경 사항을 저장했습니다.');
+ }finally{busy=false;}
+}
 function progressPage(){
  let visible=scopeRows('Equipment',state.data.Equipment);let eq=visible.find(x=>x.id===equipmentId)||visible[0];if(eq)equipmentId=eq.id;let rate=state.rates.find(r=>r.id===eq?.id);
  return header(labels.Progress,descriptions.Progress,down('Progress'),'PROGRESS')+
- (!eq?'<div class="panel empty">등록된 설비가 없습니다.</div>':'<section class="panel"><div class="task-selection"><strong>설비 선택</strong><select class="select-control" id="equipmentSelect">'+visible.map(x=>'<option value="'+e(x.id)+'" '+(eq.id===x.id?'selected':'')+'>'+e(siteName(rowSite('Equipment',x))+' · '+x.line+' · '+x.model+' · '+x.eqid)+'</option>').join('')+'</select><span class="muted">'+rate.done+' / '+rate.total+' 완료 · '+pct(rate.done,rate.total)+'</span>'+handoverBadge(rate)+handoverButton(rate,'인수인계')+'<div class="progress-track" style="flex:1;min-width:80px">'+pbar(rate.done,rate.total)+'</div></div></section><div class="task-grid">'+state.lists.progressGroups.map(([group,first,cap],i)=>{let tasks=state.data.Work_List.filter(x=>x.model===eq.model&&x.group===group);let count=rate.counts[i];return '<section class="panel task-group"><h3>'+e(group)+'</h3><div class="task-summary">'+count.done+' / '+count.total+' 완료 · '+pct(count.done,count.total)+'</div>'+tasks.map(t=>'<div class="task-item"><span class="task-name">'+e(t.task)+progressAuthor(eq.id+'|'+t.id)+'</span><input type="date" aria-label="'+e(t.task)+' 완료일" value="'+e(state.data.Progress[eq.id+'|'+t.id]||'')+'" data-task="'+e(t.id)+'"></div>').join('')+Array.from({length:cap-tasks.length},(_,j)=>first+tasks.length+j).filter(row=>state.data.Progress[eq.id+'|blank:'+row]).map(row=>'<div class="task-item"><span class="task-name" style="color:#a96114">원본 빈 작업행 '+row+' (확인 필요)'+progressAuthor(eq.id+'|blank:'+row)+'</span><input type="date" aria-label="빈 작업행 '+row+' 완료일" value="'+e(state.data.Progress[eq.id+'|blank:'+row])+'" data-task="blank:'+row+'"></div>').join('')+(!tasks.length?'<div class="empty">등록된 작업 없음</div>':'')+'</section>'}).join('')+'</div>');
+ (!eq?'<div class="panel empty">등록된 설비가 없습니다.</div>':'<section class="panel"><div class="task-selection"><strong>설비 선택</strong><select class="select-control" id="equipmentSelect">'+visible.map(x=>'<option value="'+e(x.id)+'" '+(eq.id===x.id?'selected':'')+'>'+e(siteName(rowSite('Equipment',x))+' · '+x.line+' · '+x.model+' · '+x.eqid)+'</option>').join('')+'</select><span class="muted">'+rate.done+' / '+rate.total+' 완료 · '+pct(rate.done,rate.total)+'</span>'+handoverBadge(rate)+handoverButton(rate,'인수인계')+'<div class="progress-track" style="flex:1;min-width:80px">'+pbar(rate.done,rate.total)+'</div></div></section><div class="task-grid">'+state.lists.progressGroups.map(([group,first,cap],i)=>{let tasks=state.data.Work_List.filter(x=>x.model===eq.model&&x.group===group);let count=rate.counts[i];return '<section class="panel task-group"><h3>'+e(group)+'</h3><div class="task-summary">'+count.done+' / '+count.total+' 완료 · '+pct(count.done,count.total)+'</div>'+tasks.map(t=>progressTaskRow(eq,t)).join('')+Array.from({length:Math.max(0,cap-tasks.length)},(_,j)=>first+tasks.length+j).filter(row=>state.data.Progress[eq.id+'|blank:'+row]).map(row=>'<div class="task-item"><span class="task-name" style="color:#a96114">원본 빈 작업행 '+row+' (확인 필요)'+progressAuthor(eq.id+'|blank:'+row)+'</span><input type="date" aria-label="빈 작업행 '+row+' 완료일" value="'+e(state.data.Progress[eq.id+'|blank:'+row])+'" data-task="blank:'+row+'"></div>').join('')+(!tasks.length?'<div class="empty">등록된 작업 없음</div>':'')+'</section>'}).join('')+'</div>');
 }
 function downloads(){return header(labels.downloads,descriptions.downloads,'','EXCEL EXPORT')+'<div class="info-banner">'+ico('info')+'각 파일에는 선택한 사업장 및 라인의 데이터만 포함됩니다. 수식·셀 서식·인쇄 설정을 유지하기 위해 여섯 시트의 통합문서로 제공되며, 선택한 시트로 열립니다. 인수인계 상태 및 완료 정보는 Equipment 시트에 포함되며, Rate 시트에서 완료 설비의 행은 기본 숨김 처리됩니다.</div><div class="download-page">'+[['Rate','진척률','설비별 단계별 진척률 및 셋업 요약'],['Work_Log','작업 일지','작업일, 작업 내용, 예정 작업 및 비고'],['Q_A','문의 / 답변','문의 사항, 답변, 담당자 및 처리 상태'],['Progress','작업 진행 현황','설비별 세부 작업 및 완료일'],['Equipment','설비 기준 정보','라인, EQID, 납품일 및 인수인계 정보'],['Work_List','작업 목록','설비별 단위 작업, 세부 작업 및 연동키']].map(([s,title,d])=>'<section class="download-card"><span class="file-icon">'+ico('file')+'</span><h2>'+s+'</h2><strong>'+title+'</strong><p>'+d+'</p>'+down(s,'secondary','다운로드 (.xlsx)')+'</section>').join('')+'</div>'}
 function render(){
@@ -136,7 +149,7 @@ $('#closeDialog').onclick=$('#cancelDialog').onclick=()=>$('#dialog').close();
 window.addEventListener('hashchange',()=>{if(isAuthCallback()){initAuth();return}closeMenu();render();window.scrollTo({top:0})});
 $('#main').addEventListener('click',ev=>{let b=ev.target.closest('button');if(!b)return;if(b.hasAttribute('data-page-minus')){page--;tableRefresh()}else if(b.hasAttribute('data-page-plus')){page++;tableRefresh()}else if(b.hasAttribute('data-new'))modal(current);else if(b.dataset.handoverOpen)handoverDetail(b.dataset.handoverOpen);else if(b.dataset.edit)modal(current,b.dataset.edit);else if(b.dataset.delete)modal(current,b.dataset.delete,'delete');else if(b.dataset.progress){equipmentId=b.dataset.progress;if(current==='Progress')render();else location.hash='Progress';}else if(b.dataset.action==='retry')load()});
 $('#main').addEventListener('input',ev=>{if(ev.target.id==='search'){search=ev.target.value;page=1;tableRefresh()}});
-$('#main').addEventListener('change',async ev=>{let t=ev.target;if(t.dataset.filter){filters[t.dataset.filter]=t.value;page=1;tableRefresh()}else if(t.id==='equipmentSelect'){equipmentId=t.value;render()}else if(t.dataset.task){t.disabled=true;try{await sendEdit({sheet:'Progress',action:'date',equipmentId,taskId:t.dataset.task,date:t.value})}catch(ex){showToast(ex.message,true);render()}}});
+$('#main').addEventListener('change',async ev=>{let t=ev.target;if(t.dataset.filter){filters[t.dataset.filter]=t.value;page=1;tableRefresh()}else if(t.id==='equipmentSelect'){equipmentId=t.value;render()}else if(t.dataset.taskUse||t.dataset.taskStart){const use=Boolean(t.dataset.taskUse);const task=t.dataset.taskUse||t.dataset.taskStart;const value=use?String(!t.checked):t.value;t.disabled=true;try{await saveTaskSetting(use?'unused':'start',task,value)}catch(ex){showToast(ex.message,true);render()}}else if(t.dataset.task){t.disabled=true;try{await sendEdit({sheet:'Progress',action:'date',equipmentId,taskId:t.dataset.task,date:t.value})}catch(ex){showToast(ex.message,true);render()}}});
 
 // Supabase auth sessions are scoped to this app's current tab. No private data is embedded here.
 let session=null,refreshing=null,templateLoaded=false;
@@ -210,7 +223,7 @@ document.addEventListener('click',async ev=>{
   setState(s);
   if(!templateLoaded){let encoded=await request('/rest/v1/rpc/setup_template',{});let bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));let template=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json();SEED=template.SEED;ENTRIES=template.ENTRIES;XML=template.XML;templateLoaded=true;}
   const scoped=Boolean(exportSite||exportLine),report=scopedExportData(s,exportSite,exportLine);
-  const scopedStrings=scoped?await readTemplateStrings():null;
+  const scopedStrings=scoped||Object.keys(report.Task_Unused||{}).length?await readTemplateStrings():null;
   if(!state||!session)throw new Error('로그인이 필요합니다.');
   const safePart=v=>String(v).replace(/[\\/:*?"<>|\u0000-\u001f]/g,'_').trim().slice(0,80);
   const name=exportSite==='__unassigned__'?'미지정':exportSite?s.sites.find(x=>x.id===exportSite)?.name:'전체사업장';
@@ -240,12 +253,12 @@ async function showPasswordSetup(token){
  catch{openLogin('인증 링크가 만료되었거나 유효하지 않습니다. 관리자에게 새 비밀번호 재설정 메일을 요청하세요.');return}
  $('#loginForm').hidden=true;
  const form=document.createElement('form');form.id='passwordSetupForm';form.className='login-card';
- form.innerHTML='<div class="login-brand">SET-UP</div><h1>비밀번호 설정</h1><p>인증된 이메일 계정의 새 비밀번호를 설정하세요.</p><label>이메일</label><p id="setupAccount"></p><label for="setupPassword">새 비밀번호</label><input id="setupPassword" type="password" required minlength="10" autocomplete="new-password" placeholder="10자 이상"><label for="setupPasswordAgain">비밀번호 확인</label><input id="setupPasswordAgain" type="password" required minlength="10" autocomplete="new-password"><p class="form-error" id="setupPasswordError" role="alert"></p><button class="btn primary" type="submit">비밀번호 저장</button><button class="btn secondary" type="button" id="setupCancel">취소하고 로그인으로 이동</button>';
+ form.innerHTML='<div class="login-brand">SET-UP</div><h1>비밀번호 설정</h1><p>인증된 이메일 계정의 새 비밀번호를 설정하세요.</p><label>이메일</label><p id="setupAccount"></p><label for="setupPassword">새 비밀번호</label><input id="setupPassword" type="password" required minlength="8" autocomplete="new-password" placeholder="8자 이상"><label for="setupPasswordAgain">비밀번호 확인</label><input id="setupPasswordAgain" type="password" required minlength="8" autocomplete="new-password"><p class="form-error" id="setupPasswordError" role="alert"></p><button class="btn primary" type="submit">비밀번호 저장</button><button class="btn secondary" type="button" id="setupCancel">취소하고 로그인으로 이동</button>';
  $('#loginPanel').appendChild(form);$('#setupAccount').textContent=user.email;
  $('#setupCancel').onclick=async()=>{await closeEmailSession(token);token=null;openLogin();};
  form.addEventListener('submit',async event=>{
   event.preventDefault();const password=$('#setupPassword').value,again=$('#setupPasswordAgain').value;
-  if(password.length<10||password!==again){$('#setupPasswordError').textContent=password.length<10?'비밀번호는 10자 이상 입력해 주세요.':'비밀번호 확인이 일치하지 않습니다.';return}
+  if(!validPassword(password)||password!==again){$('#setupPasswordError').textContent=!validPassword(password)?'비밀번호는 8자 이상, 72바이트 이하로 입력해 주세요.':'비밀번호 확인이 일치하지 않습니다.';return}
   const btn=form.querySelector('button[type="submit"]');btn.disabled=true;$('#setupCancel').disabled=true;$('#setupPasswordError').textContent='';
   try{
    await emailAuthRequest(token,'PUT',{password});
@@ -331,7 +344,7 @@ function memberModal(id){
  $('#memberFields').innerHTML='<div class="form-field full"><label for="memberEmail">이메일</label><input id="memberEmail" name="email" type="email" maxlength="254" required '+(m?'readonly value="'+e(m.email)+'"':'autocomplete="off" placeholder="직원 이메일 주소"')+'></div>'+
  '<div class="form-field full"><label for="memberRole">권한</label><select id="memberRole" name="role"><option value="member" '+(memberEdit.role==='member'?'selected':'')+'>일반 사용자</option><option value="manager" '+(memberEdit.role==='manager'?'selected':'')+'>중간 관리자</option><option value="admin" '+(memberEdit.role==='admin'?'selected':'')+'>관리자</option></select><small class="muted">중간 관리자는 기준 정보 등록·수정만 가능하며 계정 관리와 기준 정보 삭제는 관리자만 할 수 있습니다.</small></div>'+
  (m?'<div class="form-field full"><label for="memberActive">이용 상태</label><select id="memberActive"><option value="true" '+(m.active?'selected':'')+'>이용 중</option><option value="false" '+(!m.active?'selected':'')+'>이용 중지</option></select><small class="muted">이용을 중지해도 기존 업무 기록은 삭제되지 않습니다.</small></div>':
- '<div class="form-field full"><label for="memberPassword">초기 비밀번호</label><input id="memberPassword" type="password" required minlength="12" maxlength="72" autocomplete="new-password" placeholder="12자 이상"></div><div class="form-field full"><label for="memberPasswordAgain">초기 비밀번호 확인</label><input id="memberPasswordAgain" type="password" required minlength="12" maxlength="72" autocomplete="new-password"><small class="muted">초기 비밀번호를 해당 직원에게 안전하게 전달하세요. 첫 로그인 때 새 비밀번호 설정이 필요합니다.</small></div>');
+ '<div class="form-field full"><label for="memberPassword">초기 비밀번호</label><input id="memberPassword" type="password" required minlength="8" maxlength="72" autocomplete="new-password" placeholder="8자 이상"></div><div class="form-field full"><label for="memberPasswordAgain">초기 비밀번호 확인</label><input id="memberPasswordAgain" type="password" required minlength="8" maxlength="72" autocomplete="new-password"><small class="muted">초기 비밀번호를 해당 직원에게 안전하게 전달하세요. 첫 로그인 때 새 비밀번호 설정이 필요합니다.</small></div>');
  $('#memberDialog').showModal();
 }
 function memberNicknameModal(id){
@@ -365,7 +378,7 @@ $('#memberForm').addEventListener('submit',async event=>{
  if(deleting&&(m.active||ownMember(m)||confirmEmail.toLowerCase()!==m.email.toLowerCase())){$('#memberError').textContent='삭제 대상의 이메일과 정확히 일치해야 합니다.';return}
  const role=deleting||naming?null:$('#memberRole').value;
  const password=$('#memberPassword')?.value||'';
- if(!m.user_id&&(password!==$('#memberPasswordAgain').value||!validPassword(password))){$('#memberError').textContent='초기 비밀번호는 12자 이상, 72바이트 이하이며 확인 입력과 일치해야 합니다.';return}
+ if(!m.user_id&&(password!==$('#memberPasswordAgain').value||!validPassword(password))){$('#memberError').textContent='초기 비밀번호는 8자 이상, 72바이트 이하이며 확인 입력과 일치해야 합니다.';return}
  accountBusy=true;btn.disabled=true;$('#memberCancel').disabled=true;$('#memberClose').disabled=true;$('#memberError').textContent='';
  try{
   if(naming)await request('/rest/v1/rpc/setup_set_nickname',{p_user_id:m.user_id,p_nickname:nick});
@@ -384,8 +397,8 @@ $('#main').addEventListener('click',event=>{
  else if(button.dataset.memberDelete)memberDeleteModal(button.dataset.memberDelete);
  else if(button.hasAttribute('data-user-refresh')){if(!memberLoading){members=null;memberError='';render()}}
 });
-const validPassword=p=>p.length>=12&&new TextEncoder().encode(p).length<=72;
-const passwordFields=()=>'<label for="accountCurrent">현재 비밀번호</label><input id="accountCurrent" type="password" required autocomplete="current-password"><label for="accountNew">새 비밀번호</label><input id="accountNew" type="password" required minlength="12" maxlength="72" autocomplete="new-password" placeholder="12자 이상"><label for="accountAgain">새 비밀번호 확인</label><input id="accountAgain" type="password" required minlength="12" maxlength="72" autocomplete="new-password"><p class="form-error" id="accountError" role="alert"></p><button class="btn primary" type="submit">비밀번호 변경</button>';
+const validPassword=p=>p.length>=8&&new TextEncoder().encode(p).length<=72;
+const passwordFields=()=>'<label for="accountCurrent">현재 비밀번호</label><input id="accountCurrent" type="password" required autocomplete="current-password"><label for="accountNew">새 비밀번호</label><input id="accountNew" type="password" required minlength="8" maxlength="72" autocomplete="new-password" placeholder="8자 이상"><label for="accountAgain">새 비밀번호 확인</label><input id="accountAgain" type="password" required minlength="8" maxlength="72" autocomplete="new-password"><p class="form-error" id="accountError" role="alert"></p><button class="btn primary" type="submit">비밀번호 변경</button>';
 function passwordPage(){return header('비밀번호 변경','현재 비밀번호를 확인한 후 새 비밀번호를 설정합니다.')+'<section class="panel password-panel"><form id="accountPasswordForm" class="account-form"><p class="muted">'+e(accountStatus?.email||state.user.email)+'</p>'+passwordFields()+'</form></section>';}
 function showFirstPassword(info){
  openLogin();accountStatus=info;$('#loginForm').hidden=true;
@@ -399,7 +412,7 @@ async function changePassword(event){
  event.preventDefault();if(accountBusy||!accountStatus?.active)return;
  const form=event.target,err=form.querySelector('#accountError'),btn=form.querySelector('button[type=submit]');
  const old=form.querySelector('#accountCurrent').value,pw=form.querySelector('#accountNew').value,again=form.querySelector('#accountAgain').value;
- if(!validPassword(pw)||pw!==again||pw===old){err.textContent='새 비밀번호는 현재 비밀번호와 달라야 하며 12자 이상, 72바이트 이하로 확인 입력과 일치해야 합니다.';return}
+ if(!validPassword(pw)||pw!==again||pw===old){err.textContent='새 비밀번호는 현재 비밀번호와 달라야 하며 8자 이상, 72바이트 이하로 확인 입력과 일치해야 합니다.';return}
  const email=accountStatus.email,actor=accountStatus.user_id;
  accountBusy=true;btn.disabled=true;err.textContent='';
  try{
