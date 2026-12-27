@@ -16,7 +16,7 @@ function calendarDeviceSite(eq){return assignment('Equipment',eq.id).site_id||''
 function calendarDeviceLabel(eq){return [eq.line,eq.model,eq.eqid].filter(Boolean).join(' · ')}
 const calendarIsOther=ev=>ev?.work_type==='other';
 const calendarCategories=['본사 업무','회의','교육','출장','보고서 작성','기타'];
-const calendarEventDetail=ev=>calendarIsOther(ev)?'기타 업무 · '+(ev.category||'기타'):siteName(ev.site_id)+' · '+calendarDeviceLabel(ev);
+const calendarEventDetail=ev=>calendarIsOther(ev)?'기타 업무 · '+(ev.category||'기타'):siteName(ev.site_id)+(ev.equipment_id?' · '+calendarDeviceLabel(ev):' · 설비 미지정');
 function calendarDeviceOptions(site,includeHistory=false){
  const map=new Map((state?.data?.Equipment||[]).filter(eq=>calendarDeviceSite(eq)&&(includeHistory||siteIsActive(calendarDeviceSite(eq)))&&(!site||calendarDeviceSite(eq)===site)&&(!includeHistory||siteInRegion(calendarDeviceSite(eq)))).map(eq=>[eq.id,{...eq,site_id:calendarDeviceSite(eq)}]));
  if(includeHistory)for(const ev of calendarEvents)if(!calendarIsOther(ev)&&ev.equipment_id&&(!site||ev.site_id===site)&&siteInRegion(ev.site_id)&&!map.has(ev.equipment_id))map.set(ev.equipment_id,{id:ev.equipment_id,site_id:ev.site_id,line:ev.line,model:ev.model,eqid:ev.eqid});
@@ -132,8 +132,8 @@ function calendarGoDate(date){
 function calendarEquipmentInput(site,selected='',legacy=null){
  const opts=calendarDeviceOptions(site);
  if(!site)return '<option value="">사업장을 먼저 선택하세요</option>';
- if(legacy&&legacy.site_id===site&&!opts.some(x=>x.id===legacy.equipment_id))opts.push({id:legacy.equipment_id,site_id:site,line:legacy.line,model:legacy.model,eqid:legacy.eqid,legacy:true});
- return '<option value="">'+(opts.length?'설비를 선택하세요':'등록된 설비가 없습니다')+'</option>'+opts.map(eq=>'<option value="'+e(eq.id)+'" '+(eq.id===selected?'selected':'')+'>'+e(calendarDeviceLabel(eq)+(eq.legacy?' (기존 일정)':''))+'</option>').join('');
+ if(legacy?.equipment_id&&legacy.site_id===site&&!opts.some(x=>x.id===legacy.equipment_id))opts.push({id:legacy.equipment_id,site_id:site,line:legacy.line,model:legacy.model,eqid:legacy.eqid,legacy:true});
+ return '<option value="">'+(opts.length?'설비 선택 안 함':'설비 미지정 (등록된 설비 없음)')+'</option>'+opts.map(eq=>'<option value="'+e(eq.id)+'" '+(eq.id===selected?'selected':'')+'>'+e(calendarDeviceLabel(eq)+(eq.legacy?' (기존 일정)':''))+'</option>').join('');
 }
 function calendarModal(ev=null,mode='save'){
  if(!state||calendarSaving||ev&&!ev.can_edit)return;
@@ -146,13 +146,13 @@ function calendarModal(ev=null,mode='save'){
   $('#calendarDialogFields').innerHTML='<div class="form-field full"><p>다음 일정을 삭제하시겠습니까?</p><strong>'+e(ev.title)+'</strong><p class="muted">'+e(ev.event_date+' · '+calendarEventDetail(ev))+'</p></div>';
  }else{
   let kind=ev?(calendarIsOther(ev)?'other':'site'):(calendarKindFilter==='other'?'other':'site');
-  let site=ev?.site_id||(siteIsActive(calendarSite())?calendarSite():''),device=ev?.equipment_id||calendarEquipmentFilter;
+  let site=ev?.site_id||(siteIsActive(calendarSite())?calendarSite():''),device=ev?(ev.equipment_id||''):calendarEquipmentFilter;
   if(!site&&device){const match=calendarDeviceOptions('').find(x=>x.id===device);site=match?.site_id||''}
   if(!site||kind==='other'){site='';device='';}
   const eventDate=ev?.event_date||calendarSelected||today();
   $('#calendarDialogFields').innerHTML=
    '<div class="form-field full"><label for="calendarFieldKind">업무 구분</label><select id="calendarFieldKind" name="work_type"><option value="site" '+(kind==='site'?'selected':'')+'>사업장 업무</option><option value="other" '+(kind==='other'?'selected':'')+'>기타 업무</option></select></div>'+
-   '<div id="calendarSiteFields" class="form-field full"><label for="calendarFieldSite">사업장 <span>*</span></label><select id="calendarFieldSite" name="site_id" required>'+calendarSiteOptions(site)+'</select><label for="calendarFieldEquipment">설비 <span>*</span></label><select id="calendarFieldEquipment" name="equipment_id" required>'+calendarEquipmentInput(site,device,ev)+'</select></div>'+
+   '<div id="calendarSiteFields" class="form-field full"><label for="calendarFieldSite">사업장 <span>*</span></label><select id="calendarFieldSite" name="site_id" required>'+calendarSiteOptions(site)+'</select><label for="calendarFieldEquipment">설비 (선택)</label><select id="calendarFieldEquipment" name="equipment_id">'+calendarEquipmentInput(site,device,ev)+'</select></div>'+
    '<div class="form-field full" id="calendarOtherFields"><label for="calendarFieldCategory">업무 유형 *</label><select name="category" id="calendarFieldCategory">'+calendarCategories.map(c=>'<option value="'+e(c)+'" '+(ev?.category===c?'selected':'')+'>'+e(c)+'</option>').join('')+'</select></div>'+
    '<div class="form-field full"><label for="calendarFieldTitle">일정명 <span>*</span></label><input id="calendarFieldTitle" name="title" maxlength="160" required placeholder="예: 설비 셋업 점검" value="'+e(ev?.title||'')+'"></div>'+
    '<div class="form-field full"><label for="calendarFieldDate">날짜 <span>*</span></label><input id="calendarFieldDate" type="date" name="event_date" min="1900-01-01" max="9999-12-31" value="'+e(eventDate)+'" required></div>'+
@@ -164,7 +164,8 @@ function calendarModal(ev=null,mode='save'){
 function calendarUpdateKind(){
  const other=$('#calendarFieldKind').value==='other';
  $('#calendarSiteFields').hidden=other;$('#calendarOtherFields').hidden=!other;
- for(const id of ['calendarFieldSite','calendarFieldEquipment']){$('#'+id).required=!other;$('#'+id).disabled=other;}
+ $('#calendarFieldSite').required=!other;$('#calendarFieldSite').disabled=other;
+ $('#calendarFieldEquipment').required=false;$('#calendarFieldEquipment').disabled=other;
  $('#calendarFieldCategory').required=other;$('#calendarFieldCategory').disabled=!other;
 }
 function calendarClose(){if(!calendarSaving){const dialog=$('#calendarDialog');if(dialog.open)dialog.close();calendarEdit=null;}}
