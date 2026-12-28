@@ -1,4 +1,5 @@
 const SHEETS=['Rate','Progress','Work_Log','Q_A','Equipment','Work_List'];
+const REPORT_SHEETS=SHEETS.slice(0,4);
 let SEED,ENTRIES,XML;
 const LISTS={"models": ["COSMOS-100", "COSMOS-100N", "NaVi-TM100L", "NaVi-TM200L", "ProFAST", "PGAC-10", "SOT-200B", "WIM-10", "PAMS", "WOA-683", "IFM-70", "IFM-74", "SOT-200S", "SOT-200P"], "groups": ["UT Set-Up", "Hardware Set-Up", "Performance Test", "장비 RUN", "셋업 완료", "기타 작업"], "progressGroups": [["UT Set-Up", 6, 10], ["Hardware Set-Up", 16, 13], ["Performance Test", 29, 8], ["장비 RUN", 37, 3], ["셋업 완료", 40, 1]]};
 const EQUIPMENT_TEMPLATE_LAST=32, EXCEL_MAX_COLUMNS=16384;
@@ -317,7 +318,7 @@ function scopedExportData(snapshot,site='',line='',region=''){
  const restrict=key=>Object.fromEntries(Object.entries(source[key]||{}).filter(([id])=>equipmentIds.has(id.split('|')[0])));
  return {Equipment,Work_List,Work_Log,Q_A,Progress,Handover,Task_Unused:restrict('Task_Unused'),Task_Start:restrict('Task_Start')};
 }
-// Build fresh Excel formula caches from the scoped rows. No original cached values survive.
+// Calculate download values from the current scoped data, never from Excel's old caches.
 function exportWorkList(data){return data.Work_List.filter(t=>{const eq=data.Equipment.filter(e=>e.model===t.model);return !eq.length||eq.some(e=>!taskUnused(data,e,t));});}
 function patchTaskExport(xml,data){
  const by=new Map(data.Equipment.filter(eq=>Object.keys(data.Task_Unused||{}).some(k=>k.startsWith(eq.id+'|')&&data.Task_Unused[k]===true)).map(e=>[e.slot,e]));
@@ -351,7 +352,7 @@ function scopedFormulaValues(data,sheet){
  const out=new Map(),put=(ref,val)=>out.set(ref,val);
  const eqBy=new Map(rates(data).map(r=>[r.slot,r]));
  const numOrText=v=>v===''?0:/^(0|[1-9]\d*)$/.test(v)?Number(v):v;
- const ratio=c=>c.total?c.done/c.total:{error:'#DIV/0!'};
+ const ratio=c=>c.total?c.done/c.total:''; // A rate with no applicable tasks is undefined, not an Excel error.
  if(sheet==='Work_List'){
   const counts=new Map();
   for(const r of data.Work_List.slice().sort((a,b)=>a.slot-b.slot)){
@@ -377,27 +378,25 @@ function scopedFormulaValues(data,sheet){
  }
  return out;
 }
-function refreshFormulaCaches(xml,values){
- return xml.replace(/<c\b[^>]*?(?:\/>|>[\s\S]*?<\/c>)/g,cell=>{
+// Replace each template formula cell with its current calculated, typed value.
+function freezeFormulaCells(xml,values,sheet){
+ return xml.replace(cellPattern,cell=>{
   if(!/<f\b/.test(cell))return cell;
-  const ref=cell.match(/\br="([A-Z]+\d+)"/)?.[1],v=values.get(ref)??'';
-  const error=v&&typeof v==='object'&&v.error;
-  let type=error?'e':typeof v==='number'?'n':'str';
-  const val=error?v.error:String(v);
-  const head=cell.match(/^<c\b[^>]*>/)?.[0];
-  if(!head)return cell;
-  const nextHead=head.replace(/\s+t="[^"]*"/g,'').replace(/>$/,' t="'+type+'">');
-  const body=cell.slice(head.length,-4).replace(/<v\b[^>]*?(?:\/>|>[\s\S]*?<\/v>)/g,'');
-  return nextHead+body+'<v>'+esc(val)+'</v></c>';
+  const ref=cell.match(/\br="([A-Z]+\d+)"/)?.[1];
+  if(!values.has(ref))throw new Error('엑셀 계산값을 확인할 수 없습니다: '+sheet+'!'+ref);
+  const v=values.get(ref),head=cell.match(/^<c\b[^>]*>/)[0].replace(/\s+t="[^"]*"/g,'').slice(0,-1);
+  if(v===null||v===undefined||v==='')return head+'/>';
+  if(typeof v==='number'&&Number.isFinite(v))return head+'><v>'+v+'</v></c>';
+  return head+' t="inlineStr"><is><t xml:space="preserve">'+esc(v)+'</t></is></c>';
  });
 }
 // Keep only strings that are actually referenced by the resulting worksheets.
 // Rich-text fragments remain unchanged, but unreferenced original records are not exported.
-function pruneSharedStrings(replacements,sharedXml){
+function pruneSharedStrings(replacements,sharedXml,sheets){
  const source=[...sharedXml.matchAll(/<si(?:\s[^>]*)?>[\s\S]*?<\/si>/g)].map(m=>m[0]);
  const assigned=new Map(),used=[];let count=0;
- for(let i=1;i<=6;i++){
-  const key='xl/worksheets/sheet'+i+'.xml';
+ for(const sheet of sheets){
+  const key='xl/worksheets/sheet'+(SHEETS.indexOf(sheet)+1)+'.xml';
   replacements[key]=(replacements[key]??XML[key]).replace(/<c\b[^>]*\bt="s"[^>]*>[\s\S]*?<\/c>/g,cell=>{
    const idx=cell.match(/<v>\s*(\d+)\s*<\/v>/);
    if(!idx||source[Number(idx[1])]===undefined)throw new Error('엑셀 원본의 문자열 참조를 확인할 수 없습니다.');
@@ -468,20 +467,28 @@ function patchHandoverRate(xml,data){
  return handoverColumns(xml,11,[23]);
 }
 
-function exportBook(data,selected,scopedStrings=null){
+// The four report tabs are exported together. Master-data buttons remain
+// available as standalone value-only files; the web master data is unchanged.
+function exportBook(data,selected,sharedStrings){
+ if(!SHEETS.includes(selected))throw new Error('다운로드 시트를 확인해 주세요.');
+ if(typeof sharedStrings!=='string')throw new Error('엑셀 원본의 문자열 목록을 찾을 수 없습니다.');
+ const sheets=REPORT_SHEETS.includes(selected)?REPORT_SHEETS:[selected];
+ const indices=sheets.map(sheet=>SHEETS.indexOf(sheet)+1),kept=new Set(indices);
  const lastEquipment=equipmentLast(data);
- if(lastEquipment>maxExportSlot)throw new Error('한 Excel 통합문서의 열 한도를 초과했습니다. 사업장 또는 라인을 선택해 나누어 다운로드해 주세요.');
- let rep={}; let idx=SHEETS.indexOf(selected),models=workbookModels(data);
- let w=XML['xl/workbook.xml'].replace(/activeTab="\d+"/,'activeTab="'+idx+'"');
- w=w.replace(/(Progress!\$[A-Z]+\$\d+:\$[A-Z]+\$)61\b/g,(_,a)=>a+'99');
- const changed=true;
- if(changed){
-  w=w.replace(/(<calcPr\b[^>]*?)(\s*\/?>)/,(_,a,b)=>a.replace(/\s+(fullCalcOnLoad|forceFullCalc)="[^"]*"/g,'')+' fullCalcOnLoad="1" forceFullCalc="1"'+b);
-  const last=Math.max(237,...data.Work_List.map(x=>x.slot));
-  w=w.replace(/Work_List!\$A\$1:\$D\$237/g,'Work_List!$A$1:$D$'+last);
- }
+ if(sheets.includes('Progress')&&lastEquipment>maxExportSlot)throw new Error('한 Excel 통합문서의 열 한도를 초과했습니다. 사업장 또는 라인을 선택해 나누어 다운로드해 주세요.');
+ const rep={},removed=new Set(['xl/calcChain.xml']);
+ let w=XML['xl/workbook.xml'].replace(/activeTab="\d+"/,'activeTab="'+sheets.indexOf(selected)+'"');
+ w=w.replace(/<sheet\b[^>]*\/>/g,tag=>sheets.includes(tag.match(/\bname="([^"]+)"/)?.[1])?tag:'');
+ // Keep valid local filter/print names only, reindexing localSheetId when
+ // a standalone master is exported. Drop broken legacy Task* names.
+ w=w.replace(/<definedName\b[^>]*>[\s\S]*?<\/definedName>/g,tag=>{
+  const id=tag.match(/\blocalSheetId="(\d+)"/)?.[1];
+  if(id===undefined||!kept.has(Number(id)+1)||tag.includes('#REF!'))return '';
+  return tag.replace(/localSheetId="\d+"/,'localSheetId="'+indices.indexOf(Number(id)+1)+'"')
+   .replace(/Work_List!\$A\$1:\$D\$237/g,'Work_List!$A$1:$D$'+Math.max(237,...data.Work_List.map(r=>r.slot)));
+ }).replace(/<definedNames>\s*<\/definedNames>/g,'').replace(/<calcPr\b[^>]*\/>/g,'');
  rep['xl/workbook.xml']=w;
- for(let i=1;i<=6;i++){
+ for(const i of indices){
   const key='xl/worksheets/sheet'+i+'.xml',sheet=SHEETS[i-1];
   let x=XML[key];
   if(sheet==='Equipment')x=expandEquipment(x,lastEquipment);
@@ -492,24 +499,37 @@ function exportBook(data,selected,scopedStrings=null){
   if(sheet==='Work_List'&&Object.keys(data.Task_Unused||{}).length)x=patchRecords(XML[key],sheet,exportWorkList(data));
   if(sheet==='Equipment')x=patchHandoverEquipment(x,data);
   if(sheet==='Rate')x=patchHandoverRate(x,data);
-  if(sheet==='Work_List')x=patchModelList(x,models);
-  if(sheet==='Work_Log')x=x.replace(/Work_List!\$I\$2:\$I\$11/g,'Work_List!$I$2:$I$'+(models.length+1));
-  if(changed&&['Rate','Progress','Work_List'].includes(sheet))x=refreshFormulaCaches(x,scopedFormulaValues(sheet==='Work_List'?{...data,Work_List:exportWorkList(data)}:data,sheet));
+  if(sheet==='Work_List')x=patchModelList(x,workbookModels(data));
+  // Value-only output: retain cell styles, but remove the cross-sheet input
+  // dropdowns (including Excel's x14 extension) that depend on master sheets.
+  if(sheet==='Work_Log')x=x.replace(/<ext\b[^>]*>\s*<x14:dataValidations\b[\s\S]*?<\/x14:dataValidations>\s*<\/ext>/g,'').replace(/<extLst>\s*<\/extLst>/g,'')
+   .replace(/<dataValidations\b[^>]*>[\s\S]*?<\/dataValidations>/g,'');
+  const values=scopedFormulaValues(sheet==='Work_List'?{...data,Work_List:exportWorkList(data)}:data,sheet);
+  x=freezeFormulaCells(x,values,sheet);
   if(sheet==='Progress'&&Object.keys(data.Task_Unused||{}).length){
-   const values=scopedFormulaValues(data,'Progress');
    for(let r=43;r<=60;r++){const patch={};for(const eq of data.Equipment.filter(eq=>Object.keys(data.Task_Unused||{}).some(k=>k.startsWith(eq.id+'|')&&data.Task_Unused[k]===true))){const letter=col(2+2*(eq.slot-3));const v=values.get(letter+r);if(v!==undefined)patch[letter]=v;}x=rowXML(x,r,patch);}
   }
-  if(scopedStrings!==null){
-   if(['Work_Log','Q_A'].includes(sheet)){
-    // The original workbook may have hidden rows from old filter conditions.
-    x=x.replace(/<row\b[^>]*>/g,m=>m.replace(/\s+hidden="[^"]*"/g,''));
-    x=x.replace(/<autoFilter\b[^>]*>[\s\S]*?<\/autoFilter>/g,m=>m.replace(/<filterColumn\b[^>]*(?:\/>|>[\s\S]*?<\/filterColumn>)/g,''));
-   }
+  if(['Work_Log','Q_A'].includes(sheet)){
+   // Never inherit the original template's hidden log/QA rows or filters.
+   x=x.replace(/<row\b[^>]*>/g,m=>m.replace(/\s+hidden="[^"]*"/g,''));
+   x=x.replace(/<filterColumn\b[^>]*?(?:\/>|>[\s\S]*?<\/filterColumn>)/g,'');
   }
-  x=activeView(x,i-1===idx);
-  if(x!==XML[key])rep[key]=x;
+  rep[key]=activeView(x,sheet===selected);
  }
- if(changed){rep['xl/_rels/workbook.xml.rels']=XML['xl/_rels/workbook.xml.rels'].replace(/<Relationship\b[^>]*Type="[^"]*\/calcChain"[^>]*\/>/g,'');rep['[Content_Types].xml']=XML['[Content_Types].xml'].replace(/<Override\b[^>]*PartName="\/xl\/calcChain.xml"[^>]*\/>/g,'');}
- if(scopedStrings!==null)pruneSharedStrings(rep,scopedStrings);
- return zip(changed?ENTRIES.filter(x=>x[0]!=='xl/calcChain.xml'):ENTRIES,rep);
+ // Physically remove unused worksheet parts and their own printer settings,
+ // not merely hide their tabs. Keep sheet part IDs stable for retained tabs.
+ for(let i=1;i<=SHEETS.length;i++)if(!kept.has(i)){
+  removed.add('xl/worksheets/sheet'+i+'.xml');
+  removed.add('xl/worksheets/_rels/sheet'+i+'.xml.rels');
+  if(i<=4||i===6)removed.add('xl/printerSettings/printerSettings'+(i===6?5:i)+'.bin');
+ }
+ rep['xl/_rels/workbook.xml.rels']=XML['xl/_rels/workbook.xml.rels'].replace(/<Relationship\b[^>]*\/>/g,tag=>{
+  const target=tag.match(/\bTarget="([^"]+)"/)?.[1];
+  return removed.has('xl/'+target)?'':tag;
+ });
+ rep['[Content_Types].xml']=XML['[Content_Types].xml'].replace(/<Override\b[^>]*\/>/g,tag=>removed.has(tag.match(/\bPartName="\/([^"]+)"/)?.[1])?'':tag);
+ // Keep the document's worksheet metadata consistent with the real tabs.
+ rep['docProps/app.xml']='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><Application>SetUp Manager</Application><HeadingPairs><vt:vector size="2" baseType="variant"><vt:variant><vt:lpstr>워크시트</vt:lpstr></vt:variant><vt:variant><vt:i4>'+sheets.length+'</vt:i4></vt:variant></vt:vector></HeadingPairs><TitlesOfParts><vt:vector size="'+sheets.length+'" baseType="lpstr">'+sheets.map(n=>'<vt:lpstr>'+esc(n)+'</vt:lpstr>').join('')+'</vt:vector></TitlesOfParts></Properties>';
+ pruneSharedStrings(rep,sharedStrings,sheets);
+ return zip(ENTRIES.filter(x=>!removed.has(x[0])),rep);
 }
